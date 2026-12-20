@@ -20,6 +20,7 @@ jobs:
           cd admin
           npm version patch
           ncu -ws -u
+          npm update ip-address -ws --include-workspace-root
           npm install
           npm ls --all
 
