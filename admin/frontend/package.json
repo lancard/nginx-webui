@@ -1,8 +1,8 @@
 {
   "dependencies": {
-    "@alpinejs/sort": "^3.17.5",
-    "alpinejs": "^3.17.5",
-    "chart.js": "^4.6.2",
+    "@alpinejs/sort": "^3.17.6",
+    "alpinejs": "^3.17.6",
+    "chart.js": "^4.6.3",
     "dayjs": "^1.11.23",
     "theme-change": "^3.0.4"
   },
@@ -11,10 +11,10 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "autoprefixer": "^10.7.0",
-    "daisyui": "^5.8.2",
+    "autoprefixer": "^10.7.1",
+    "daisyui": "^5.8.3",
     "esbuild": "^0.28.2",
-    "postcss": "^8.5.33",
+    "postcss": "^8.5.35",
     "postcss-cli": "^12.0.0",
     "tailwindcss": "^4.3.5"
   }
