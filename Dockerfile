@@ -26,7 +26,7 @@ EXPOSE 80 443
 # Install packages (libatomic1 is required by recent Node.js)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      git cron logrotate procps net-tools bind9-dnsutils \
+      git libatomic1 cron logrotate procps net-tools bind9-dnsutils \
  && rm -rf /var/lib/apt/lists/*
 
 # Install anubis without keeping the .deb
