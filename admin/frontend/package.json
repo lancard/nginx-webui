@@ -2,7 +2,7 @@
   "dependencies": {
     "@alpinejs/sort": "^3.17.6",
     "alpinejs": "^3.17.6",
-    "chart.js": "^4.6.3",
+    "chart.js": "^4.6.4",
     "dayjs": "^1.11.23",
     "theme-change": "^3.0.4"
   },
