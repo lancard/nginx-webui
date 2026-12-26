@@ -31,5 +31,9 @@
   "homepage": "https://github.com/lancard/nginx-webui#readme",
   "dependencies": {
     "sortablejs": "^1.15.7"
+  },
+  "allowScripts": {
+    "bcrypt": true,
+    "esbuild": true
   }
 }
