@@ -57,7 +57,7 @@ if [ -f /root/.ssh/id_rsa.pub ]; then
         echo "Installing openssh-server..."
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq openssh-server git
+        apt-get install -y -qq openssh-server
         
         echo "Configuring SSH..."
         # make var run dir
