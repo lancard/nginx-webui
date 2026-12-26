@@ -9,14 +9,14 @@ ADD https://github.com/TecharoHQ/anubis/releases/download/v${ANUBIS_VERSION}/anu
 # Latest Node.js
 FROM node:trixie-slim AS node
 
+
 # Build admin app
 FROM node AS admin-build
-RUN npm install -g esbuild
 WORKDIR /admin
-COPY admin/package*.json ./
+RUN npm install -g esbuild
 RUN npm install
-COPY admin ./
-RUN npm run build && npm run cleanBuild
+RUN npm run build
+RUN npm run cleanBuild
 
 # Final image
 FROM nginx:trixie
