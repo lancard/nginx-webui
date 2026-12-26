@@ -1,17 +1,20 @@
+ARG ANUBIS_VERSION=1.29.1
+
+FROM scratch AS anubis
+ARG ANUBIS_VERSION
+ADD https://github.com/TecharoHQ/anubis/releases/download/v${ANUBIS_VERSION}/anubis_${ANUBIS_VERSION}_amd64.deb /anubis.deb
+
 FROM nginx:trixie
+EXPOSE 80 443
 
-EXPOSE 80
-EXPOSE 443
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      nodejs npm cron logrotate procps net-tools bind9-dnsutils \
+ && rm -rf /var/lib/apt/lists/*
 
-# install modules
-RUN apt-get update && apt-get install npm nodejs net-tools cron logrotate dnsutils procps -y && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# install anubis
-ARG ANUBIS_VERSION=1.28.2
-WORKDIR /tmp
-RUN curl -L -O https://github.com/TecharoHQ/anubis/releases/download/v${ANUBIS_VERSION}/anubis_${ANUBIS_VERSION}_amd64.deb
-RUN apt-get install ./anubis_${ANUBIS_VERSION}_amd64.deb -y
-RUN rm anubis_${ANUBIS_VERSION}_amd64.deb
+# deb 파일을 이미지에 남기지 않고 설치
+RUN --mount=type=bind,from=anubis,source=/anubis.deb,target=/tmp/anubis.deb \
+    apt-get install -y --no-install-recommends /tmp/anubis.deb
 
 # system configuration
 RUN echo "net.ipv4.tcp_fin_timeout=3" >> /etc/sysctl.conf
