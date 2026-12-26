@@ -12,7 +12,6 @@ RUN apt-get update \
       nodejs npm cron logrotate procps net-tools bind9-dnsutils \
  && rm -rf /var/lib/apt/lists/*
 
-# deb 파일을 이미지에 남기지 않고 설치
 RUN --mount=type=bind,from=anubis,source=/anubis.deb,target=/tmp/anubis.deb \
     apt-get install -y --no-install-recommends /tmp/anubis.deb
 
