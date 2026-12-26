@@ -40,7 +40,8 @@ class NginxHandler {
             nginxConfig += `upstream ${e.upstreamName} {\n`;
 
             e.nodes.forEach(ee => {
-                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout};\n`;
+                nginxConfig += `  zone dns_lookup_shared_table 64k;\n`;
+                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout} resolve;\n`;
             });
 
             nginxConfig += `\n}\n`;
