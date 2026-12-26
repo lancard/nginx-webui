@@ -13,6 +13,7 @@ FROM node:trixie-slim AS node
 # Build admin app
 FROM node AS admin-build
 WORKDIR /admin
+COPY admin ./
 RUN npm install -g esbuild
 RUN npm install
 RUN npm run build
