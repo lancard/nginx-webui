@@ -20,7 +20,7 @@ import nginxHandler from './modules/nginx-handler.js';
 import logrotateHandler from './modules/logrotate-handler.js';
 
 // import version string
-const version = (await import('../package.json', { assert: { type: 'json' } })).default.version;
+const version = (await import('../package.json', { with: { type: 'json' } })).default.version;
 
 let previousDiskIOMs = 0;
 let previousDiskIOTime = dayjs();
