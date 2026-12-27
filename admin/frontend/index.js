@@ -32,10 +32,10 @@ proxy_request_buffering off;
 proxy_buffering off; # Required for HTTP-based CLI to work over SSL
 
 # timeout
-proxy_connect_timeout 900;
-proxy_send_timeout 900;
-proxy_read_timeout 900;
-send_timeout 900;
+proxy_connect_timeout 5s;
+proxy_send_timeout 900s;
+proxy_read_timeout 900s;
+send_timeout 900s;
 
 # serve static file
 # root /usr/share/nginx/html;
