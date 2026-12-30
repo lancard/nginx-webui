@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
   
 jobs:
   build:
@@ -13,8 +14,11 @@ jobs:
     steps:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         with:
-          image-ref: 'docker.io/lancard/nginx-webui'
+          image-ref: 'ghcr.io/lancard/nginx-webui:latest'
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
