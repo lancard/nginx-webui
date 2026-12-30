@@ -4,8 +4,7 @@
 ![GitHub package.json version (branch)](https://img.shields.io/github/package-json/v/lancard/nginx-webui/master?filename=admin%2Fpackage.json)
 ![Repo Size](https://img.shields.io/github/repo-size/lancard/nginx-webui)
 ![File Count](https://img.shields.io/github/directory-file-count/lancard/nginx-webui)
-![Docker Pulls](https://img.shields.io/docker/pulls/lancard/nginx-webui)
-![Docker Image Size](https://img.shields.io/docker/image-size/lancard/nginx-webui)
+[![GHCR](https://img.shields.io/badge/ghcr.io-lancard%2Fnginx--webui-blue?logo=github)](https://github.com/lancard/nginx-webui/pkgs/container/nginx-webui)
 
 > **Manage NGINX like a pro, without touching the terminal.**  
 > Simple, Safe, Lightweight and Production-ready NGINX management UI with Anubis / Let's Encrypt integration.
@@ -75,7 +74,7 @@
 version: '3.7'
 services:
   nginx-webui:
-    image: lancard/nginx-webui
+    image: ghcr.io/lancard/nginx-webui
     container_name: nginx-webui
     environment:
       - TZ=Asia/Seoul
