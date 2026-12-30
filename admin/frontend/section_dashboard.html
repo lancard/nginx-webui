@@ -101,10 +101,46 @@
         </div>
     </div>
 
-    <h6 class="m-0 mt-4 text-base-content/50">OS Network Connections</h6>
+    <h6 class="m-0 mt-4 text-base-content/50">Upstream Connections (nginx to backend)</h6>
     <table>
         <thead>
             <tr>
+                <th>service</th>
+                <th>backend</th>
+                <th>resolved ip</th>
+                <th>state</th>
+                <th>connections</th>
+                <th>idle time</th>
+            </tr>
+        </thead>
+        <tbody>
+            <template x-for="item in uiComponent.main.upstreamStatusList">
+                <tr>
+                    <td x-text="item.upstream"></td>
+                    <td x-text="item.address"></td>
+                    <td x-text="item.error || item.ips.join(', ')"></td>
+                    <td>
+                        <span class="badge badge-sm" x-text="item.state" :class="{
+                            'badge-success': item.state == 'active',
+                            'badge-warning': item.state == 'draining',
+                            'badge-error': item.state == 'disabled' }"></span>
+                    </td>
+                    <td x-text="item.connections ?? 'unknown'"></td>
+                    <td x-text="item.idleSeconds === null ? '-' : item.idleSeconds + 's'"></td>
+                </tr>
+            </template>
+        </tbody>
+    </table>
+
+    <h6 class="m-0 mt-4 text-base-content/50">OS Network Connections</h6>
+    <div class="my-2">
+        <span class="badge badge-info" x-text="'inbound: ' + countConnections('inbound')"></span>
+        <span class="badge badge-success" x-text="'upstream: ' + countConnections('upstream')"></span>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>direction</th>
                 <th>local address:port</th>
                 <th>peer address:prt</th>
                 <th>process(pid)</th>
@@ -114,6 +150,7 @@
         <tbody>
             <template x-for="item in uiComponent.main.connectionList">
                 <tr>
+                    <td x-text="item.direction"></td>
                     <td x-text="`${item.localAddress}:${item.localPort}`"></td>
                     <td x-text="`${item.peerAddress}:${item.peerPort}`"></td>
                     <td x-text="item.process ? `${item.process}(${item.pid})` : '-'"></td>

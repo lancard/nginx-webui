@@ -99,6 +99,7 @@ class FrontendApp {
             },
             showNginxButtonGroup: false,
             connectionList: [],
+            upstreamStatusList: [],
             nginxPreview: {
                 current: '',
                 preview: ''
@@ -758,6 +759,17 @@ class FrontendApp {
 
         this.updateCertListFromFileStatus();
 
+        const upstreamStatusPromise = fetch('/api/getUpstreamStatus')
+            .then(res => {
+                if (!res.ok) throw new Error('getUpstreamStatus failed: ' + res.status);
+                return res.json();
+            })
+            .then(ret => { this.uiComponent.main.upstreamStatusList = ret; })
+            .catch(err => {
+                this.uiComponent.main.upstreamStatusList = [];
+                console.error(err);
+            });
+
         fetch('/api/getNetworkConnections')
             .then(res => {
                 if (res.status === 401) {
@@ -766,14 +778,35 @@ class FrontendApp {
                 }
                 return res.json();
             })
-            .then((ret) => {
-                let arr = ret.filter(e => e.protocol == "tcp");
+            .then(async (ret) => {
+                await upstreamStatusPromise;
+
+                let arr = ret.filter(e => e.protocol.startsWith("tcp"));
+                const listenPorts = new Set(arr.filter(e => e.state == "LISTEN").map(e => "" + e.localPort));
                 arr = arr.filter(e => e.state != "LISTEN" && e.state != "TIME_WAIT");
                 // arr = arr.filter(e => e.localPort == "8080" || e.localPort == "443");
+                arr.forEach(e => { e.direction = this.getConnectionDirection(e, listenPorts); });
                 this.uiComponent.main.connectionList = arr;
             })
             .catch(err => { if (err.message !== 'unauthorized') this.handleAjaxError(err, 'error', null); });
 
+    }
+
+    getConnectionDirection(connection, listenPorts) {
+        const peerIp = connection.peerAddress.replace(/^::ffff:/i, '');
+        const names = this.uiComponent.main.upstreamStatusList
+            .filter(e => e.port == connection.peerPort && e.ips.includes(peerIp))
+            .map(e => e.upstream);
+
+        if (names.length > 0)
+            return 'upstream: ' + [...new Set(names)].join(', ');
+        if (/^(127\.|::1$)/.test(peerIp))
+            return 'internal';
+        return listenPorts.has("" + connection.localPort) ? 'inbound' : 'outbound';
+    }
+
+    countConnections(direction) {
+        return this.uiComponent.main.connectionList.filter(e => e.direction.startsWith(direction)).length;
     }
 
     // login.html
