@@ -49,27 +49,23 @@
     </i>
 </p>
 
-<h3 class="text-info">check whether a backend is drained</h3>
+<h3 class="text-info">get connection count of one upstream backend</h3>
 <p>
-    'drained' becomes true when the backend is draining or disabled and had no connection for 'idle' seconds
-    (default 60). Idle clients may still hold a sticky cookie, so choose 'idle' to match your service.
+    Returns only the number of connections from nginx to the backend. 0 means no connection.
+    If it cannot be counted, an HTTP error is returned instead of a number.
 </p>
 <p>
     <strong>
         curl --insecure -H "Authorization: Bearer ${token}"
-        "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/status?idle=60"
+        "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/connections"
     </strong>
 </p>
 <p>
     <i>
-        response) {"upstream":"test_service","address":"app1:8080","state":"draining","port":8080,"ips":["172.18.0.3"],"connections":0,"idleSeconds":75,"drained":true}
+        example) curl --insecure -H "Authorization: Bearer 1odNjAI9nqpwQJHTXVjhuhp9QfCPlJHT"
+        "https://localhost:81/api/upstream/test_service/127.0.0.1:8080/connections"
     </i>
 </p>
-<ul>
-    <li>state: active, draining, disabled or not_applied (from the applied nginx.conf)</li>
-    <li>connections: TCP connections to the backend, including idle keepalive. null if it could not be checked.</li>
-    <li>idleSeconds: seconds without any connection. null while the backend is active.</li>
-</ul>
 
 <h2 class="text-primary">'nginx.conf' HTTP directive Examples</h2>
 <pre>

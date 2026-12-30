@@ -101,42 +101,41 @@
         </div>
     </div>
 
-    <h6 class="m-0 mt-4 text-base-content/50">Upstream Connections (nginx to backend)</h6>
+    <h6 class="m-0 mt-4 text-base-content/50">Connections</h6>
     <table>
         <thead>
             <tr>
                 <th>service</th>
                 <th>backend</th>
-                <th>resolved ip</th>
-                <th>state</th>
                 <th>connections</th>
-                <th>idle time</th>
             </tr>
         </thead>
         <tbody>
-            <template x-for="item in uiComponent.main.upstreamStatusList">
-                <tr>
-                    <td x-text="item.upstream"></td>
-                    <td x-text="item.address"></td>
-                    <td x-text="item.error || item.ips.join(', ')"></td>
-                    <td>
-                        <span class="badge badge-sm" x-text="item.state" :class="{
-                            'badge-success': item.state == 'active',
-                            'badge-warning': item.state == 'draining',
-                            'badge-error': item.state == 'disabled' }"></span>
-                    </td>
-                    <td x-text="item.connections ?? 'unknown'"></td>
-                    <td x-text="item.idleSeconds === null ? '-' : item.idleSeconds + 's'"></td>
-                </tr>
-            </template>
+            <tr class="font-bold">
+                <td>nginx inbound (total)</td>
+                <td>-</td>
+                <td x-text="uiComponent.main.connectionSummary.inbound"></td>
+            </tr>
         </tbody>
+        <template x-for="upstream in uiComponent.main.connectionSummary.upstreams">
+            <tbody>
+                <tr class="font-bold">
+                    <td x-text="upstream.name"></td>
+                    <td>total</td>
+                    <td x-text="upstream.connections"></td>
+                </tr>
+                <template x-for="node in upstream.nodes">
+                    <tr>
+                        <td></td>
+                        <td x-text="node.address"></td>
+                        <td x-text="node.connections ?? 'unknown'" :title="node.error"></td>
+                    </tr>
+                </template>
+            </tbody>
+        </template>
     </table>
 
     <h6 class="m-0 mt-4 text-base-content/50">OS Network Connections</h6>
-    <div class="my-2">
-        <span class="badge badge-info" x-text="'inbound: ' + countConnections('inbound')"></span>
-        <span class="badge badge-success" x-text="'upstream: ' + countConnections('upstream')"></span>
-    </div>
     <table>
         <thead>
             <tr>

@@ -140,10 +140,10 @@ Refer Screenshot 4
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/enable"
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/disable"
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/drain"
-curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/status?idle=60"
+curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/connections"
 ```
 
-To stop a backend safely, drain it, wait until `status` returns `"drained":true` (no connection for `idle` seconds, default 60), then disable it:
+To stop a backend safely, drain it, wait until `connections` returns `0`, then disable it:
 
 ```bash
 api="https://localhost:81/api/upstream/${upstream}/${backend}"
@@ -152,8 +152,8 @@ auth="Authorization: Bearer ${token}"
 curl -fsk -H "$auth" "$api/drain"
 # wait up to 10 minutes
 for i in $(seq 120); do
-  curl -fsk -H "$auth" "$api/status?idle=60" | grep -q '"drained":true' && break
   sleep 5
+  [ "$(curl -fsk -H "$auth" "$api/connections")" = "0" ] && break
 done
 curl -fsk -H "$auth" "$api/disable"
 ```

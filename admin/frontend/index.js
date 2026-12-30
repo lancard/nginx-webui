@@ -99,7 +99,7 @@ class FrontendApp {
             },
             showNginxButtonGroup: false,
             connectionList: [],
-            upstreamStatusList: [],
+            connectionSummary: { inbound: '-', listenPorts: [], upstreams: [] },
             nginxPreview: {
                 current: '',
                 preview: ''
@@ -759,14 +759,14 @@ class FrontendApp {
 
         this.updateCertListFromFileStatus();
 
-        const upstreamStatusPromise = fetch('/api/getUpstreamStatus')
+        const connectionSummaryPromise = fetch('/api/getConnectionSummary')
             .then(res => {
-                if (!res.ok) throw new Error('getUpstreamStatus failed: ' + res.status);
+                if (!res.ok) throw new Error('getConnectionSummary failed: ' + res.status);
                 return res.json();
             })
-            .then(ret => { this.uiComponent.main.upstreamStatusList = ret; })
+            .then(ret => { this.uiComponent.main.connectionSummary = ret; })
             .catch(err => {
-                this.uiComponent.main.upstreamStatusList = [];
+                this.uiComponent.main.connectionSummary = { inbound: '-', listenPorts: [], upstreams: [] };
                 console.error(err);
             });
 
@@ -779,34 +779,30 @@ class FrontendApp {
                 return res.json();
             })
             .then(async (ret) => {
-                await upstreamStatusPromise;
+                await connectionSummaryPromise;
 
                 let arr = ret.filter(e => e.protocol.startsWith("tcp"));
-                const listenPorts = new Set(arr.filter(e => e.state == "LISTEN").map(e => "" + e.localPort));
                 arr = arr.filter(e => e.state != "LISTEN" && e.state != "TIME_WAIT");
                 // arr = arr.filter(e => e.localPort == "8080" || e.localPort == "443");
-                arr.forEach(e => { e.direction = this.getConnectionDirection(e, listenPorts); });
+                arr.forEach(e => { e.direction = this.getConnectionDirection(e); });
                 this.uiComponent.main.connectionList = arr;
             })
             .catch(err => { if (err.message !== 'unauthorized') this.handleAjaxError(err, 'error', null); });
 
     }
 
-    getConnectionDirection(connection, listenPorts) {
+    getConnectionDirection(connection) {
+        const { listenPorts, upstreams } = this.uiComponent.main.connectionSummary;
         const peerIp = connection.peerAddress.replace(/^::ffff:/i, '');
-        const names = this.uiComponent.main.upstreamStatusList
-            .filter(e => e.port == connection.peerPort && e.ips.includes(peerIp))
-            .map(e => e.upstream);
+        const names = upstreams
+            .filter(e => e.nodes.some(ee => ee.port == connection.peerPort && ee.ips.includes(peerIp)))
+            .map(e => e.name);
 
         if (names.length > 0)
-            return 'upstream: ' + [...new Set(names)].join(', ');
+            return 'upstream: ' + names.join(', ');
         if (/^(127\.|::1$)/.test(peerIp))
             return 'internal';
-        return listenPorts.has("" + connection.localPort) ? 'inbound' : 'outbound';
-    }
-
-    countConnections(direction) {
-        return this.uiComponent.main.connectionList.filter(e => e.direction.startsWith(direction)).length;
+        return listenPorts.includes(+connection.localPort) ? 'inbound' : 'outbound';
     }
 
     // login.html

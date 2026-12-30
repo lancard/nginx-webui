@@ -18,7 +18,7 @@ import cryptoHandler from './modules/crypto-handler.js';
 import loginHandler from './modules/login-handler.js';
 import nginxHandler from './modules/nginx-handler.js';
 import logrotateHandler from './modules/logrotate-handler.js';
-import upstreamStatusHandler from './modules/upstream-status-handler.js';
+import connectionHandler from './modules/connection-handler.js';
 
 // import version string
 const version = (await import('../package.json', { with: { type: 'json' } })).default.version;
@@ -374,46 +374,40 @@ class Server {
                 .catch(err => res.json({ success: false, message: err.message }));
         });
 
-        app.get('/api/getUpstreamStatus', (req, res) => {
-            upstreamStatusHandler.getStatus(nginxHandler.loadConfig().upstream)
-                .then(list => res.json(list))
+        app.get('/api/getConnectionSummary', (req, res) => {
+            connectionHandler.getSummary(nginxHandler.loadConfig().upstream)
+                .then(summary => res.json(summary))
                 .catch(e => {
-                    logger.error("Upstream status error: " + e);
-                    res.status(500).json({ error: "failed to read upstream status" });
+                    logger.error("Connection summary error: " + e);
+                    res.status(500).json({ error: "failed to read connections" });
                 });
         });
 
-        // must be registered before the ':enable_type' route
-        app.get('/api/upstream/:upstream_name/:backend_address/status', async (req, res) => {
-            let target;
+        // returns only the number. must be registered before the ':enable_type' route
+        app.get('/api/upstream/:upstream_name/:backend_address/connections', (req, res) => {
+            const { upstream_name, backend_address } = req.params;
+
             try {
-                target = this.findAuthorizedBackend(nginxHandler.loadConfig(), req);
+                this.findAuthorizedBackend(nginxHandler.loadConfig(), upstream_name, backend_address, this.getBearerToken(req));
             } catch (e) {
-                logger.error("Upstream status route error: " + e);
+                logger.error("Upstream connections route error: " + e);
                 res.status(400).json({ error: "No such upstream or backend address" });
                 return;
             }
 
-            const idle = req.query.idle === undefined ? 60 : +req.query.idle;
-            if (!Number.isInteger(idle) || idle < 0) {
-                res.status(400).json({ error: "idle must be a non-negative integer (seconds)" });
-                return;
-            }
-
-            try {
-                const [status] = await upstreamStatusHandler.getStatus([{ upstreamName: target.upstream.upstreamName, nodes: [target.backend] }]);
-                const drained = status.idleSeconds !== null && status.connections === 0 && status.idleSeconds >= idle;
-                res.json({ ...status, drained });
-            } catch (e) {
-                logger.error("Upstream status route error: " + e);
-                res.status(500).json({ error: "failed to read upstream status" });
-            }
+            connectionHandler.getBackendConnections(backend_address)
+                .then(count => res.json(count))
+                .catch(e => {
+                    logger.error("Upstream connections route error: " + e);
+                    res.status(500).json({ error: "failed to count connections" });
+                });
         });
 
         app.get('/api/upstream/:upstream_name/:backend_address/:enable_type', (req, res) => {
             try {
                 const config = nginxHandler.loadConfig();
-                const { backend } = this.findAuthorizedBackend(config, req);
+                const { upstream_name, backend_address } = req.params;
+                const backend = this.findAuthorizedBackend(config, upstream_name, backend_address, this.getBearerToken(req));
 
                 if (req.params.enable_type == "disable") {
                     backend.disable = true;
@@ -443,28 +437,24 @@ class Server {
         });
     }
 
-    // throws if the auth key is wrong or the backend does not exist
-    findAuthorizedBackend(config, req) {
-        const upstream = config.upstream.find(e => e.upstreamName == req.params.upstream_name);
-
+    getBearerToken(req) {
         const authHeader = req.header("Authorization");
-        const providedKey = authHeader ? authHeader.split(" ")[1] : null;
-        if (!upstream || !upstream.upstreamAuthKey || upstream.upstreamAuthKey !== providedKey) {
+        return authHeader ? authHeader.split(" ")[1] : null;
+    }
+
+    // throws if the auth key is wrong or the backend does not exist
+    findAuthorizedBackend(config, upstreamName, address, authKey) {
+        const upstream = config.upstream.find(e => e.upstreamName == upstreamName);
+        if (!upstream || !upstream.upstreamAuthKey || upstream.upstreamAuthKey !== authKey) {
             throw new Error('auth fail');
         }
 
-        const backend = upstream.nodes.find(e => e.address == req.params.backend_address);
+        const backend = upstream.nodes.find(e => e.address == address);
         if (!backend) {
             throw new Error('no such backend');
         }
 
-        return { upstream, backend };
-    }
-
-    sampleUpstreamStatus() {
-        upstreamStatusHandler.sample(nginxHandler.loadConfig().upstream)
-            .catch(e => logger.error("Upstream sampling error: " + e))
-            .finally(() => setTimeout(() => this.sampleUpstreamStatus(), 2000));
+        return backend;
     }
 
     registerInterval(interval, task, runAtStart = true) {
@@ -483,7 +473,6 @@ class Server {
         this.app.listen(this.port, () => logger.info(`listening on port ${this.port}`));
         this.registerInterval(7 * 60 * 60 * 1000, () => { this.renewalCert(); }, false); // check cert renewal every 7 hours
         this.registerInterval(24 * 60 * 60 * 1000, () => { logrotateHandler.rotateLog() }); // run daily
-        this.sampleUpstreamStatus();
     }
 }
 
