@@ -41,6 +41,11 @@
                         </svg>
                         <p>Add Backend Server</p>
                     </button>
+                    <label class="flex items-center gap-2 ml-4 text-xs cursor-pointer"
+                        :title="'cookie: ' + upstream.upstreamName + '_target_route_id'">
+                        <input class="toggle toggle-xs" type="checkbox" x-model="upstream.stickyCookie">
+                        Sticky Cookie
+                    </label>
                     <div class="ml-auto pr-4 pb-1">
                         <details class="dropdown dropdown-end">
                             <summary class="btn btn-xs btn-soft btn-default">
@@ -209,6 +214,10 @@
         </li>
         <li>
             <strong>is_disabled_server (default false):</strong> permanently disables the server.
+        </li>
+        <li>
+            <strong>sticky cookie (default off):</strong> keeps each client on the same backend server using the
+            cookie '(group name)_target_route_id'. Requires nginx 1.29.6 or later.
         </li>
     </ul>
 </div>

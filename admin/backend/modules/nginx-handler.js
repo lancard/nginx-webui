@@ -1,11 +1,16 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import dayjs from 'dayjs';
 import validator from 'validator';
 import NginxBeautify from 'nginxbeautify';
 import * as writeFileAtomic from 'write-file-atomic';
 import { exec } from 'child_process';
 import { read } from 'read-last-lines';
+
+// used as nginx upstream name, cookie name prefix and API path segment
+// (keep in sync with admin/frontend/index.js)
+const upstreamNameRegex = /^[A-Za-z0-9_.-]{1,64}$/;
 
 class NginxHandler {
     constructor(options = {}) {
@@ -26,6 +31,21 @@ class NginxHandler {
         writeFileAtomic.sync(this.configFile, configText);
     }
 
+    findInvalidUpstreamNames(config) {
+        return (config.upstream || [])
+            .map(e => e.upstreamName)
+            .filter(name => typeof name !== 'string' || !upstreamNameRegex.test(name));
+    }
+
+    // derived from the address so it survives reordering and backend IP changes
+    getRouteId(address) {
+        // expose the real address only when requested (nginx rejects route longer than 32)
+        if (process.env.STICKY_ROUTE_PLAIN === 'true' && /^[A-Za-z0-9_.:-]{1,32}$/.test(address))
+            return address;
+
+        return crypto.createHash('sha256').update(address).digest('hex').slice(0, 16);
+    }
+
     hasListen80(configText) {
         const regex = /^\s*listen\s+80(?:\s|;|$)/m;
         return regex.test(configText);
@@ -41,8 +61,12 @@ class NginxHandler {
 
             e.nodes.forEach(ee => {
                 nginxConfig += `  zone dns_lookup_shared_table 64k;\n`;
-                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout} resolve;\n`;
+                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout} ${e.stickyCookie ? "route=" + this.getRouteId(ee.address) : ""} resolve;\n`;
             });
+
+            if (e.stickyCookie) {
+                nginxConfig += `  sticky cookie ${e.upstreamName}_target_route_id path=/ httponly;\n`;
+            }
 
             nginxConfig += `\n}\n`;
         });

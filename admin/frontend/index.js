@@ -226,13 +226,26 @@ class FrontendApp {
         elem.nextElementSibling.showModal();
     }
 
+    isValidUpstreamName(name) {
+        // keep in sync with admin/backend/modules/nginx-handler.js
+        if (/^[A-Za-z0-9_.-]{1,64}$/.test(name))
+            return true;
+
+        alert("invalid server group name.\nallowed: A-Z a-z 0-9 _ . - (max 64 characters)");
+        return false;
+    }
+
     addUpstreamService() {
         var serviceName = prompt('enter backend server group(service) name', 'test_service');
         if (!serviceName || serviceName == '') {
             alert('aborted');
             return;
         }
-        this.main.nginx.upstream.push({ upstreamName: serviceName, upstreamAuthKey: '', nodes: [] });
+
+        if (!this.isValidUpstreamName(serviceName))
+            return;
+
+        this.main.nginx.upstream.push({ upstreamName: serviceName, upstreamAuthKey: '', stickyCookie: false, nodes: [] });
     }
 
     deleteUpstreamService(upstream) {
@@ -248,6 +261,9 @@ class FrontendApp {
             alert('aborted');
             return;
         }
+
+        if (!this.isValidUpstreamName(serviceName))
+            return;
 
         upstream.upstreamName = serviceName;
     }
@@ -476,7 +492,7 @@ class FrontendApp {
                     this.updatePreviewConfig();
                 }
                 else {
-                    alert(ret);
+                    alert(ret.message || 'save failed');
                 }
             })
             .catch(err => console.error(err));

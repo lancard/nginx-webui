@@ -327,6 +327,13 @@ class Server {
 
         app.post('/api/saveConfig', (req, res) => {
             if (!req.body.config) { res.sendStatus(500); return; }
+
+            const invalidNames = nginxHandler.findInvalidUpstreamNames(JSON.parse(req.body.config));
+            if (invalidNames.length > 0) {
+                res.json({ success: false, message: "Invalid server group name (allowed: A-Z a-z 0-9 _ . -, max 64 characters): " + invalidNames.join(", ") });
+                return;
+            }
+
             nginxHandler.saveConfig(req.body.config);
             res.json({ success: true });
         });

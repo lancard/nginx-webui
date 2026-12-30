@@ -102,9 +102,11 @@ volumes:
 JWT_SECRET=abcdefgh
 JWT_EXPIRES_IN=1h
 TRUST_PROXY=1
+STICKY_ROUTE_PLAIN=false
 ```
 Setting JWT_SECRET is beneficial in scenarios such as server reboots or when load balancing across multiple nginx-webui servers.
 To obtain the real IP address of the client, set the TRUST_PROXY environment variable. (Specify how many proxies are in front of the server.)
+Setting STICKY_ROUTE_PLAIN to 'true' puts the real backend address in the sticky cookie instead of a hash, which helps debugging. (Addresses longer than 32 characters are still hashed.) It exposes internal addresses to clients, so do not use it in production.
 
 4. Run docker-compose
 
