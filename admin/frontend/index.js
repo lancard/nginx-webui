@@ -99,7 +99,7 @@ class FrontendApp {
             },
             showNginxButtonGroup: false,
             connectionList: [],
-            connectionSummary: { inbound: '-', listenPorts: [], upstreams: [] },
+            connectionSummary: { inbound: { total: '-', admin: '-', service: '-' }, listenPorts: [], upstreams: [] },
             nginxPreview: {
                 current: '',
                 preview: ''
@@ -766,7 +766,7 @@ class FrontendApp {
             })
             .then(ret => { this.uiComponent.main.connectionSummary = ret; })
             .catch(err => {
-                this.uiComponent.main.connectionSummary = { inbound: '-', listenPorts: [], upstreams: [] };
+                this.uiComponent.main.connectionSummary = { inbound: { total: '-', admin: '-', service: '-' }, listenPorts: [], upstreams: [] };
                 console.error(err);
             });
 

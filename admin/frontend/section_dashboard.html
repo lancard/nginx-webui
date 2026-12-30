@@ -112,9 +112,19 @@
         </thead>
         <tbody>
             <tr class="font-bold">
-                <td>nginx inbound (total)</td>
-                <td>-</td>
-                <td x-text="uiComponent.main.connectionSummary.inbound"></td>
+                <td>nginx inbound</td>
+                <td>total</td>
+                <td x-text="uiComponent.main.connectionSummary.inbound.total"></td>
+            </tr>
+            <tr>
+                <td></td>
+                <td>admin (port 81)</td>
+                <td x-text="uiComponent.main.connectionSummary.inbound.admin"></td>
+            </tr>
+            <tr>
+                <td></td>
+                <td>service (except port 81)</td>
+                <td x-text="uiComponent.main.connectionSummary.inbound.service"></td>
             </tr>
         </tbody>
         <template x-for="upstream in uiComponent.main.connectionSummary.upstreams">

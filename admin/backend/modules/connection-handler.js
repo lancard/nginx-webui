@@ -5,6 +5,9 @@ import dns from 'dns';
 // ESTABLISHED, SYN_SENT, CLOSE_WAIT (see include/net/tcp_states.h in linux kernel)
 const activeTcpStates = ['01', '02', '08'];
 
+// admin tool port in default_nginx.conf
+const adminPort = 81;
+
 class ConnectionHandler {
     constructor(options = {}) {
         this.nginxConfigFile = options.nginxConfigFile || '/etc/nginx/nginx.conf';
@@ -117,10 +120,12 @@ class ConnectionHandler {
         const connections = await this.readConnections();
         const listenPorts = this.getListenPorts(nginxConfig);
         const isLoopback = ip => ip.startsWith('127.') || ip == '::1';
+        const inbound = connections.filter(e => listenPorts.includes(e.local.port) && !isLoopback(e.peer.ip));
+        const admin = inbound.filter(e => e.local.port == adminPort).length;
 
         return {
             listenPorts,
-            inbound: connections.filter(e => listenPorts.includes(e.local.port) && !isLoopback(e.peer.ip)).length,
+            inbound: { total: inbound.length, admin, service: inbound.length - admin },
             upstreams: await Promise.all((upstreams || []).map(async e => {
                 const nodes = await Promise.all(e.nodes.map(ee =>
                     this.countBackend(ee.address, nginxConfig, connections)
