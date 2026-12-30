@@ -69,6 +69,8 @@ class Server {
             config.cert.forEach(cert => {
                 if (cert.domain == "localhost_nginx_webui") return;
 
+                if (("" + cert.autoRenewal) != "true") return;
+
                 const filename = certHandler.getFullChainPath(cert.domain);
 
                 let lastTime = dayjs('1900-01-01', 'YYYY-MM-DD');
