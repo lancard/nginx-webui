@@ -2,6 +2,11 @@ name: build-docker
 
 on:
   workflow_dispatch:
+    inputs:
+      no_cache:
+        description: Build without cache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,7 +16,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
       - name: Check for non-ASCII characters (excluding emoji)
         run: |
@@ -31,22 +36,31 @@ jobs:
       - name: Extract version and set it to TAG env var
         run: echo "TAG=$(jq -r '.version' admin/package.json)" >> $GITHUB_ENV
 
+      # changes weekly, so cached apt packages still get security updates
+      - name: Set apt cache key
+        run: echo "APT_CACHE_KEY=$(date -u +%G-%V)" >> $GITHUB_ENV
+
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
         
       - name: Login to DockerHub
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
        
       - name: Build and push
-        uses: docker/build-push-action@v3
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64
           push: true
+          no-cache: ${{ inputs.no_cache }}
+          build-args: |
+            APT_CACHE_KEY=${{ env.APT_CACHE_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             lancard/nginx-webui:latest
             lancard/nginx-webui:${{ env.TAG }}            

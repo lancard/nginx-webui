@@ -1,0 +1,5 @@
+.git
+.github
+screenshot
+**/node_modules
+**/dist

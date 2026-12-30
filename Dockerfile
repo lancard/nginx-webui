@@ -13,9 +13,12 @@ FROM node:trixie-slim AS node
 # Build admin app
 FROM node AS admin-build
 WORKDIR /admin
-COPY admin ./
-RUN npm install -g esbuild
+# Install dependencies first so this layer is reused when only sources change
+COPY admin/package.json admin/package-lock.json ./
+COPY admin/backend/package.json ./backend/
+COPY admin/frontend/package.json ./frontend/
 RUN npm install
+COPY admin ./
 RUN npm run build
 RUN npm run cleanBuild
 
@@ -24,7 +27,10 @@ FROM nginx:trixie
 EXPOSE 80 443
 
 # Install packages (libatomic1 is required by recent Node.js)
-RUN apt-get update \
+# Change APT_CACHE_KEY to refresh cached packages
+ARG APT_CACHE_KEY=none
+RUN echo "apt cache key: ${APT_CACHE_KEY}" \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
       git libatomic1 cron logrotate procps net-tools bind9-dnsutils \
  && rm -rf /var/lib/apt/lists/*
