@@ -267,11 +267,6 @@ class Server {
                 });
         });
 
-        app.get('/api/getNetworkConnections', (req, res) => {
-            si.networkConnections()
-                .then(data => res.json(data));
-        });
-
         app.get('/api/getNetworkBytes', (req, res) => {
             si.networkStats()
                 .then(data => { res.json({ rx: data[0].rx_sec, tx: data[0].tx_sec }); });

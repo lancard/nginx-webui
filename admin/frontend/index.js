@@ -98,8 +98,7 @@ class FrontendApp {
                 passwordConfirm: ''
             },
             showNginxButtonGroup: false,
-            connectionList: [],
-            connectionSummary: { inbound: { total: '-', admin: '-', service: '-' }, listenPorts: [], upstreams: [] },
+            connectionSummary: { inbound: { total: '-', admin: '-', service: '-' }, upstreams: [], list: [] },
             nginxPreview: {
                 current: '',
                 preview: ''
@@ -759,50 +758,20 @@ class FrontendApp {
 
         this.updateCertListFromFileStatus();
 
-        const connectionSummaryPromise = fetch('/api/getConnectionSummary')
-            .then(res => {
-                if (!res.ok) throw new Error('getConnectionSummary failed: ' + res.status);
-                return res.json();
-            })
-            .then(ret => { this.uiComponent.main.connectionSummary = ret; })
-            .catch(err => {
-                this.uiComponent.main.connectionSummary = { inbound: { total: '-', admin: '-', service: '-' }, listenPorts: [], upstreams: [] };
-                console.error(err);
-            });
-
-        fetch('/api/getNetworkConnections')
+        fetch('/api/getConnectionSummary')
             .then(res => {
                 if (res.status === 401) {
                     this.handleAjaxError(res, 'error', null);
                     throw new Error('unauthorized');
                 }
+                if (!res.ok) throw new Error('getConnectionSummary failed: ' + res.status);
                 return res.json();
             })
-            .then(async (ret) => {
-                await connectionSummaryPromise;
-
-                let arr = ret.filter(e => e.protocol.startsWith("tcp"));
-                arr = arr.filter(e => e.state != "LISTEN" && e.state != "TIME_WAIT");
-                // arr = arr.filter(e => e.localPort == "8080" || e.localPort == "443");
-                arr.forEach(e => { e.direction = this.getConnectionDirection(e); });
-                this.uiComponent.main.connectionList = arr;
-            })
-            .catch(err => { if (err.message !== 'unauthorized') this.handleAjaxError(err, 'error', null); });
-
-    }
-
-    getConnectionDirection(connection) {
-        const { listenPorts, upstreams } = this.uiComponent.main.connectionSummary;
-        const peerIp = connection.peerAddress.replace(/^::ffff:/i, '');
-        const names = upstreams
-            .filter(e => e.nodes.some(ee => ee.port == connection.peerPort && ee.ips.includes(peerIp)))
-            .map(e => e.name);
-
-        if (names.length > 0)
-            return 'upstream: ' + names.join(', ');
-        if (/^(127\.|::1$)/.test(peerIp))
-            return 'internal';
-        return listenPorts.includes(+connection.localPort) ? 'inbound' : 'outbound';
+            .then(ret => { this.uiComponent.main.connectionSummary = ret; })
+            .catch(err => {
+                this.uiComponent.main.connectionSummary = { inbound: { total: '-', admin: '-', service: '-' }, upstreams: [], list: [] };
+                console.error(err);
+            });
     }
 
     // login.html

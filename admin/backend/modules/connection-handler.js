@@ -1,119 +1,76 @@
-import fs from 'fs';
-import net from 'net';
 import dns from 'dns';
+import si from 'systeminformation';
 
-// see include/net/tcp_states.h in linux kernel
-const activeTcpStates = ['01', '02', '08']; // ESTABLISHED, SYN_SENT, CLOSE_WAIT
-const listenTcpState = '0A';
+const activeStates = ['ESTABLISHED', 'SYN_SENT', 'CLOSE_WAIT'];
+const adminPort = 81; // admin tool port in default_nginx.conf
 
-// admin tool port in default_nginx.conf
-const adminPort = 81;
+const isLoopback = ip => ip.startsWith('127.') || ip == '::1';
 
 class ConnectionHandler {
-    constructor(options = {}) {
-        this.procFiles = options.procFiles || ['/proc/net/tcp', '/proc/net/tcp6'];
-    }
-
-    parseAddress(address) {
-        const match = /^(?:\[([^\]]+)\]|([^:\/\s]+))(?::(\d+))?$/.exec(address);
-        if (!match) throw new Error('unsupported address: ' + address);
-        return { host: match[1] || match[2], port: +(match[3] || 80) };
-    }
-
-    normalizeIp(ip) {
-        if (!net.isIPv6(ip)) return ip;
-        const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-        if (mapped) return mapped[1];
-        return new URL(`http://[${ip}]`).hostname.slice(1, -1);
-    }
-
-    // '0100007F:1F90' -> { ip: '127.0.0.1', port: 8080 } (each 32bit word is little endian)
-    parseProcAddress(text) {
-        const [hexIp, hexPort] = text.split(':');
-        const bytes = [];
-        for (let a = 0; a < hexIp.length; a += 8) {
-            for (let b = 6; b >= 0; b -= 2) bytes.push(parseInt(hexIp.substr(a + b, 2), 16));
-        }
-
-        let ip;
-        if (bytes.length == 4) {
-            ip = bytes.join('.');
-        } else if (bytes.slice(0, 10).every(e => e == 0) && bytes[10] == 255 && bytes[11] == 255) {
-            ip = bytes.slice(12).join('.');
-        } else {
-            const groups = [];
-            for (let a = 0; a < 16; a += 2) groups.push((bytes[a] * 256 + bytes[a + 1]).toString(16));
-            ip = this.normalizeIp(groups.join(':'));
-        }
-
-        return { ip, port: parseInt(hexPort, 16) };
-    }
-
     async readConnections() {
-        const connections = [];
-        const listenPorts = new Set();
+        const list = (await si.networkConnections())
+            .filter(e => e.protocol.startsWith('tcp'))
+            .map(e => ({ ...e, peerAddress: e.peerAddress.replace(/^::ffff:/i, '') }));
 
-        for (const file of this.procFiles) {
-            let text;
-            try {
-                text = await fs.promises.readFile(file, 'utf8');
-            } catch (e) {
-                // no /proc/net/tcp6 if ipv6 is disabled
-                if (e.code == 'ENOENT' && file.endsWith('6')) continue;
-                throw e;
-            }
+        // systeminformation returns an empty list on failure, but nginx-webui itself always listens
+        if (!list.some(e => e.state == 'LISTEN')) throw new Error('failed to read connections');
 
-            text.split('\n').slice(1).forEach(line => {
-                const columns = line.trim().split(/\s+/);
-                if (columns.length < 4) return;
-
-                const [, local, peer, state] = columns;
-                if (state == listenTcpState)
-                    listenPorts.add(this.parseProcAddress(local).port);
-                else if (activeTcpStates.includes(state))
-                    connections.push({ local: this.parseProcAddress(local), peer: this.parseProcAddress(peer) });
-            });
-        }
-
-        return { connections, listenPorts: [...listenPorts] };
+        return list;
     }
 
     // throws if the backend IP is unknown, because unknown is not zero
-    async countBackend(address, connections) {
-        const { host, port } = this.parseAddress(address);
-        const resolved = await dns.promises.lookup(host, { all: true });
-        const ips = [...new Set(resolved.map(e => this.normalizeIp(e.address)))];
-        const count = connections.filter(e => e.peer.port == port && ips.includes(e.peer.ip)).length;
-        return { port, ips, connections: count };
+    async resolveBackend(address) {
+        const match = /^(?:\[([^\]]+)\]|([^:\/\s]+))(?::(\d+))?$/.exec(address);
+        if (!match) throw new Error('unsupported address: ' + address);
+
+        const ips = await dns.promises.lookup(match[1] || match[2], { all: true });
+        return { ips: ips.map(e => e.address), port: match[3] || '80' };
+    }
+
+    isConnectedTo(connection, { ips, port }) {
+        // netstat may cut long IPv6 addresses, so compare only the visible part
+        return connection.peerPort == port && ips.some(ip =>
+            ip.includes(':') ? connection.peerAddress.includes(':') && ip.startsWith(connection.peerAddress) : ip == connection.peerAddress);
+    }
+
+    countActive(connections) {
+        return connections.filter(e => activeStates.includes(e.state)).length;
     }
 
     async getBackendConnections(address) {
-        const { connections } = await this.readConnections();
-        return (await this.countBackend(address, connections)).connections;
+        const [list, backend] = await Promise.all([this.readConnections(), this.resolveBackend(address)]);
+        return this.countActive(list.filter(e => this.isConnectedTo(e, backend)));
     }
 
     async getSummary(upstreams) {
-        const { connections, listenPorts } = await this.readConnections();
-        const isLoopback = ip => ip.startsWith('127.') || ip == '::1';
-        const inbound = connections.filter(e => listenPorts.includes(e.local.port) && !isLoopback(e.peer.ip));
-        const admin = inbound.filter(e => e.local.port == adminPort).length;
+        const all = await this.readConnections();
+        const listenPorts = new Set(all.filter(e => e.state == 'LISTEN').map(e => e.localPort));
+        const list = all
+            .filter(e => e.state != 'LISTEN' && e.state != 'TIME_WAIT')
+            .map(e => ({ ...e, direction: isLoopback(e.peerAddress) ? 'internal' : listenPorts.has(e.localPort) ? 'inbound' : 'outbound' }));
 
-        return {
-            listenPorts,
-            inbound: { total: inbound.length, admin, service: inbound.length - admin },
-            upstreams: await Promise.all((upstreams || []).map(async e => {
-                const nodes = await Promise.all(e.nodes.map(ee =>
-                    this.countBackend(ee.address, connections)
-                        .catch(error => ({ port: null, ips: [], connections: null, error: error.message }))
-                        .then(result => ({ address: ee.address, ...result }))));
+        const inbound = list.filter(e => e.direction == 'inbound');
+        const total = this.countActive(inbound);
+        const admin = this.countActive(inbound.filter(e => e.localPort == adminPort));
 
-                return { name: e.upstreamName, connections: nodes.reduce((sum, ee) => sum + (ee.connections || 0), 0), nodes };
-            }))
-        };
+        const upstreamSummaries = await Promise.all((upstreams || []).map(async ({ upstreamName, nodes }) => {
+            const nodeSummaries = await Promise.all(nodes.map(async ({ address }) => {
+                try {
+                    const backend = await this.resolveBackend(address);
+                    const connected = list.filter(e => this.isConnectedTo(e, backend));
+                    connected.forEach(e => { e.direction = e.direction.startsWith('upstream: ') ? `${e.direction}, ${upstreamName}` : `upstream: ${upstreamName}`; });
+                    return { address, connections: this.countActive(connected) };
+                } catch (e) {
+                    return { address, connections: null, error: e.message };
+                }
+            }));
+
+            return { name: upstreamName, connections: nodeSummaries.reduce((sum, e) => sum + (e.connections || 0), 0), nodes: nodeSummaries };
+        }));
+
+        return { inbound: { total, admin, service: total - admin }, upstreams: upstreamSummaries, list };
     }
 }
-
-export { ConnectionHandler };
 
 const defaultHandler = new ConnectionHandler();
 export default defaultHandler;

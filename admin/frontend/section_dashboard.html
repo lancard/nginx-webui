@@ -157,7 +157,7 @@
             </tr>
         </thead>
         <tbody>
-            <template x-for="item in uiComponent.main.connectionList">
+            <template x-for="item in uiComponent.main.connectionSummary.list">
                 <tr>
                     <td x-text="item.direction"></td>
                     <td x-text="`${item.localAddress}:${item.localPort}`"></td>
