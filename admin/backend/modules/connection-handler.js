@@ -43,13 +43,9 @@ class ConnectionHandler {
     }
 
     async getSummary(upstreams) {
-        const all = await this.readConnections();
-        const listenPorts = new Set(all.filter(e => e.state == 'LISTEN').map(e => e.localPort));
-        const list = all
-            .filter(e => e.state != 'LISTEN' && e.state != 'TIME_WAIT')
-            .map(e => ({ ...e, direction: isLoopback(e.peerAddress) ? 'internal' : listenPorts.has(e.localPort) ? 'inbound' : 'outbound' }));
-
-        const inbound = list.filter(e => e.direction == 'inbound');
+        const list = await this.readConnections();
+        const listenPorts = new Set(list.filter(e => e.state == 'LISTEN').map(e => e.localPort));
+        const inbound = list.filter(e => listenPorts.has(e.localPort) && !isLoopback(e.peerAddress));
         const total = this.countActive(inbound);
         const admin = this.countActive(inbound.filter(e => e.localPort == adminPort));
 
@@ -57,18 +53,18 @@ class ConnectionHandler {
             const nodeSummaries = await Promise.all(nodes.map(async ({ address }) => {
                 try {
                     const backend = await this.resolveBackend(address);
-                    const connected = list.filter(e => this.isConnectedTo(e, backend));
-                    connected.forEach(e => { e.direction = e.direction.startsWith('upstream: ') ? `${e.direction}, ${upstreamName}` : `upstream: ${upstreamName}`; });
-                    return { address, connections: this.countActive(connected) };
+                    return { address, connections: this.countActive(list.filter(e => this.isConnectedTo(e, backend))) };
                 } catch (e) {
                     return { address, connections: null, error: e.message };
                 }
             }));
 
-            return { name: upstreamName, connections: nodeSummaries.reduce((sum, e) => sum + (e.connections || 0), 0), nodes: nodeSummaries };
+            const counts = nodeSummaries.map(e => e.connections).filter(e => e !== null);
+            const connections = counts.length > 0 ? counts.reduce((sum, e) => sum + e, 0) : null;
+            return { name: upstreamName, connections, nodes: nodeSummaries };
         }));
 
-        return { inbound: { total, admin, service: total - admin }, upstreams: upstreamSummaries, list };
+        return { inbound: { total, admin, service: total - admin }, upstreams: upstreamSummaries };
     }
 }
 

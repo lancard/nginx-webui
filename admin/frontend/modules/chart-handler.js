@@ -5,9 +5,8 @@ import {
     PointElement,
     LinearScale,
     Tooltip,
-    Title,
-    Legend,
     CategoryScale,
+    Filler,
 } from 'chart.js';
 
 Chart.register(
@@ -16,113 +15,82 @@ Chart.register(
     PointElement,
     LinearScale,
     Tooltip,
-    Title,
-    Legend,
     CategoryScale,
+    Filler,
 );
 
-export class ChartHandler {
-    constructor(title, domElement, minValue = undefined, maxValue = undefined) {
-        const defaultOptions = {
-            maintainAspectRatio: false,
-            layout: {
-                padding: {
-                    left: 10,
-                    right: 25,
-                    top: 25,
-                    bottom: 0
-                }
-            },
-            scales: {
-                x: {
-                    ticks: {
-                        maxTicksLimit: 10
-                    }
-                },
-                y: {
-                    min: minValue,
-                    max: maxValue,
-                    beginAtZero: true,
-                    ticks: {
-                        stepSize: 1
-                    }
-                }
-            },
-            plugins: {
-                legend: {
-                    display: false
-                },
-                tooltip: {
-                    backgroundColor: "rgb(255,255,255)",
-                    bodyColor: "#858796",
-                    titleMarginBottom: 10,
-                    titleColor: '#6e707e',
-                    titleFont: {
-                        size: 14
-                    },
-                    borderColor: '#dddfeb',
-                    borderWidth: 1,
-                    padding: 15,
-                    displayColors: false,
-                    intersect: false,
-                    mode: 'index',
-                    caretPadding: 10
-                },
-                title: {
-                    display: true,
-                    text: 'Connections',
-                    font: {
-                        size: 18
-                    },
-                    padding: {
-                        top: 10,
-                        bottom: 30
-                    },
-                    align: 'center'         // center / start / end
-                }
-            }
-        };
+const maxPoints = 60; // 5 minutes (updated every 5 seconds)
 
-        defaultOptions.plugins.title.text = title;
+export class ChartHandler {
+    constructor(domElement, { max, integer } = {}) {
         this.chart = new Chart(domElement, {
             type: 'line',
             data: {
                 labels: [],
                 datasets: [{
-                    label: "Reading Connections",
-                    lineTension: 0.3,
-                    backgroundColor: "rgba(78, 115, 223, 0.05)",
-                    borderColor: "rgba(78, 115, 223, 1)",
-                    pointRadius: 3,
-                    pointBackgroundColor: "rgba(78, 115, 223, 1)",
-                    pointBorderColor: "rgba(78, 115, 223, 1)",
-                    pointHoverRadius: 3,
-                    pointHoverBackgroundColor: "rgba(78, 115, 223, 1)",
-                    pointHoverBorderColor: "rgba(78, 115, 223, 1)",
-                    pointHitRadius: 10,
-                    pointBorderWidth: 2,
                     data: [],
+                    borderWidth: 2,
+                    cubicInterpolationMode: 'monotone',
+                    fill: true,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHitRadius: 10,
                 }],
             },
-            options: defaultOptions
+            options: {
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { maxTicksLimit: 4, maxRotation: 0 }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        max,
+                        suggestedMax: 1,
+                        border: { display: false },
+                        ticks: { maxTicksLimit: 5, precision: integer ? 0 : undefined }
+                    }
+                },
+                plugins: {
+                    tooltip: { displayColors: false }
+                }
+            }
         });
     }
 
-    addChartData(label, data) {
-        const chart = this.chart;
-        chart.data.labels.push(label);
-        chart.data.datasets.forEach((dataset) => {
-            dataset.data.push(data);
+    // colors follow the selected daisyui theme
+    applyTheme() {
+        const style = getComputedStyle(document.documentElement);
+        const primary = style.getPropertyValue('--color-primary').trim();
+        const text = style.getPropertyValue('--color-base-content').trim();
+        const { data, options } = this.chart;
+
+        Object.assign(data.datasets[0], {
+            borderColor: primary,
+            backgroundColor: `color-mix(in oklab, ${primary} 12%, transparent)`,
+            pointHoverBackgroundColor: primary,
         });
-        chart.update();
+
+        const mutedText = `color-mix(in oklab, ${text} 65%, transparent)`;
+        options.scales.x.ticks.color = mutedText;
+        options.scales.y.ticks.color = mutedText;
+        options.scales.y.grid = { color: `color-mix(in oklab, ${text} 10%, transparent)` };
     }
 
-    trimChartData() {
-        const chart = this.chart;
-        chart.data.labels.pop();
-        chart.data.datasets.forEach((dataset) => {
-            dataset.data.pop();
-        });
-        chart.update();
+    addChartData(label, value) {
+        const { labels, datasets } = this.chart.data;
+        labels.push(label);
+        datasets[0].data.push(value);
+
+        if (labels.length > maxPoints) {
+            labels.shift();
+            datasets[0].data.shift();
+        }
+
+        this.applyTheme();
+        this.chart.update();
     }
 }

@@ -6,6 +6,34 @@ import { ChartHandler } from './modules/chart-handler.js';
 
 const chartInstanceMap = {};
 
+const chartGroups = [
+    {
+        title: 'System',
+        charts: [
+            { id: 'cpuLoad', title: 'CPU', unit: '%', digits: 1, max: 100 },
+            { id: 'memLoad', title: 'Memory', unit: '%', digits: 1, max: 100 },
+            { id: 'diskLoad', title: 'Disk', unit: '%', digits: 1, max: 100 },
+        ]
+    },
+    {
+        title: 'Network traffic',
+        charts: [
+            { id: 'receivedMbps', title: 'Received', unit: 'Mbps', digits: 2 },
+            { id: 'sentMbps', title: 'Sent', unit: 'Mbps', digits: 2 },
+        ]
+    },
+    {
+        title: 'Nginx connections by state',
+        charts: [
+            { id: 'readingConnections', title: 'Reading', unit: '', digits: 0, integer: true },
+            { id: 'writingConnections', title: 'Writing', unit: '', digits: 0, integer: true },
+            { id: 'waitingConnections', title: 'Waiting', unit: '', digits: 0, integer: true },
+        ]
+    }
+];
+
+const emptyConnectionSummary = () => ({ inbound: { total: null, admin: null, service: null }, upstreams: [] });
+
 const defaultServerDirective = `listen 443 ssl;
 listen [::]:443 ssl;
 ssl_certificate /data/cert/test.com/fullchain.pem;
@@ -98,7 +126,9 @@ class FrontendApp {
                 passwordConfirm: ''
             },
             showNginxButtonGroup: false,
-            connectionSummary: { inbound: { total: '-', admin: '-', service: '-' }, upstreams: [], list: [] },
+            connectionSummary: emptyConnectionSummary(),
+            chartGroups,
+            chartValues: {},
             nginxPreview: {
                 current: '',
                 preview: ''
@@ -700,6 +730,26 @@ class FrontendApp {
             .catch(err => console.error(err));
     }
 
+    addChartValue(id, value) {
+        chartInstanceMap[id].addChartData(dayjs().format("HH:mm:ss"), value);
+        this.uiComponent.main.chartValues[id] = value;
+    }
+
+    formatChartValue({ id, unit, digits }) {
+        const value = this.uiComponent.main.chartValues[id];
+        return Number.isFinite(value) ? `${value.toFixed(digits)} ${unit}` : '-';
+    }
+
+    formatCount(value) {
+        return Number.isFinite(value) ? value.toLocaleString('en-US') : '-';
+    }
+
+    // bar length compared to the busiest backend
+    getBackendBarWidth(node) {
+        const counts = this.uiComponent.main.connectionSummary.upstreams.flatMap(e => e.nodes.map(ee => ee.connections || 0));
+        return `${(node.connections || 0) / Math.max(1, ...counts) * 100}%`;
+    }
+
     updateStatus() {
         fetch('/api/getCurrentLoad')
             .then(res => {
@@ -710,11 +760,9 @@ class FrontendApp {
                 return res.json();
             })
             .then((ret) => {
-                var now = dayjs().format("HH:mm:ss");
-
-                chartInstanceMap['cpuLoad'].addChartData(now, ret.cpuLoad);
-                chartInstanceMap['memLoad'].addChartData(now, ret.memLoad);
-                chartInstanceMap['diskLoad'].addChartData(now, ret.diskLoad);
+                this.addChartValue('cpuLoad', ret.cpuLoad);
+                this.addChartValue('memLoad', ret.memLoad);
+                this.addChartValue('diskLoad', ret.diskLoad);
             })
             .catch(err => { if (err.message !== 'unauthorized') this.handleAjaxError(err, 'error', null); });
 
@@ -727,10 +775,8 @@ class FrontendApp {
                 return res.json();
             })
             .then((ret) => {
-                var now = dayjs().format("HH:mm:ss");
-
-                chartInstanceMap['readingBytesChart'].addChartData(now, ret.rx * 8 / 1024 / 1024);
-                chartInstanceMap['writingBytesChart'].addChartData(now, ret.tx * 8 / 1024 / 1024);
+                this.addChartValue('receivedMbps', ret.rx * 8 / 1024 / 1024);
+                this.addChartValue('sentMbps', ret.tx * 8 / 1024 / 1024);
             })
             .catch(err => { if (err.message !== 'unauthorized') this.handleAjaxError(err, 'error', null); });
 
@@ -748,11 +794,9 @@ class FrontendApp {
                     waitingConnections: +ret[3].split(" ")[5]
                 };
 
-                var now = dayjs().format("HH:mm:ss");
-
-                chartInstanceMap['readingConnectionsChart'].addChartData(now, this.uiComponent.main.nginxStatus.readingConnections);
-                chartInstanceMap['writingConnectionsChart'].addChartData(now, this.uiComponent.main.nginxStatus.writingConnections);
-                chartInstanceMap['waitingConnectionsChart'].addChartData(now, this.uiComponent.main.nginxStatus.waitingConnections);
+                this.addChartValue('readingConnections', this.uiComponent.main.nginxStatus.readingConnections);
+                this.addChartValue('writingConnections', this.uiComponent.main.nginxStatus.writingConnections);
+                this.addChartValue('waitingConnections', this.uiComponent.main.nginxStatus.waitingConnections);
             })
             .catch(err => console.error(err));
 
@@ -769,7 +813,7 @@ class FrontendApp {
             })
             .then(ret => { this.uiComponent.main.connectionSummary = ret; })
             .catch(err => {
-                this.uiComponent.main.connectionSummary = { inbound: { total: '-', admin: '-', service: '-' }, upstreams: [], list: [] };
+                this.uiComponent.main.connectionSummary = emptyConnectionSummary();
                 console.error(err);
             });
     }
@@ -842,14 +886,9 @@ class FrontendApp {
                     this.updateStatus();
                     setInterval(() => this.updateStatus(), 5000);
                     this.updatePreviewConfig();
-                    chartInstanceMap['cpuLoad'] = new ChartHandler('CPU Load (%)', document.getElementById('cpuLoad'), 0, 100);
-                    chartInstanceMap['memLoad'] = new ChartHandler('Memory Usage (%)', document.getElementById('memLoad'), 0, 100);
-                    chartInstanceMap['diskLoad'] = new ChartHandler('Disk Load (%)', document.getElementById('diskLoad'), 0, 100);
-                    chartInstanceMap['readingBytesChart'] = new ChartHandler('Reading Mbps/sec', document.getElementById('readingBytesChart'));
-                    chartInstanceMap['writingBytesChart'] = new ChartHandler('Writing Mbps/sec', document.getElementById('writingBytesChart'));
-                    chartInstanceMap['readingConnectionsChart'] = new ChartHandler('Reading Connections', document.getElementById('readingConnectionsChart'));
-                    chartInstanceMap['writingConnectionsChart'] = new ChartHandler('Writing Connections', document.getElementById('writingConnectionsChart'));
-                    chartInstanceMap['waitingConnectionsChart'] = new ChartHandler('Waiting Connections', document.getElementById('waitingConnectionsChart'));
+                    chartGroups.flatMap(e => e.charts).forEach(e => {
+                        chartInstanceMap[e.id] = new ChartHandler(document.getElementById(e.id), e);
+                    });
                 });
             });
         });
