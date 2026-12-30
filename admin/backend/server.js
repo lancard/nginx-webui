@@ -405,6 +405,12 @@ class Server {
                 }
                 if (req.params.enable_type == "enable") {
                     backend.disable = false;
+                    backend.drain = false;
+                    nginxHandler.saveConfig(JSON.stringify(config, null, '\t'));
+                }
+                if (req.params.enable_type == "drain") {
+                    backend.disable = false;
+                    backend.drain = true;
                     nginxHandler.saveConfig(JSON.stringify(config, null, '\t'));
                 }
 

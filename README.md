@@ -20,7 +20,7 @@
 - Anti-Crawling & Bot Protection: Block unwanted scrapers and abusive traffic with adaptive [Anubis](https://github.com/TecharoHQ/anubis) rules.
 - **Path Rewriting & Redirects**: Fine-grained control over request rewriting and redirect rules.
 - **Static File Hosting**: Easily expose folders with access control.
-- CI/CD-friendly API to enable/disable upstream backends  
+- CI/CD-friendly API to enable/drain/disable upstream backends  
 - [Logrotate](https://github.com/logrotate/logrotate) configuration via UI  
 - Superuser/admin mode for advanced NGINX config  
 - Designed for managing **multiple domains** and **teams**  
@@ -139,6 +139,7 @@ Refer Screenshot 4
 ```
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/enable"
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/disable"
+curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/drain"
 ```
 
 ## Reset password

@@ -61,7 +61,7 @@ class NginxHandler {
 
             e.nodes.forEach(ee => {
                 nginxConfig += `  zone dns_lookup_shared_table 64k;\n`;
-                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout} ${e.stickyCookie ? "route=" + this.getRouteId(ee.address) : ""} resolve;\n`;
+                nginxConfig += `  server ${ee.address} ${ee.backup ? "backup" : ""} ${ee.disable ? "down" : ee.drain ? "drain" : ""} weight=${ee.weight} max_fails=${ee.maxFails} fail_timeout=${ee.failTimeout} ${e.stickyCookie ? "route=" + this.getRouteId(ee.address) : ""} resolve;\n`;
             });
 
             if (e.stickyCookie) {

@@ -118,6 +118,7 @@
                                 <th>MAX FAILS</th>
                                 <th>FAIL TIMEOUT</th>
                                 <th>IS BACKUP SERVER</th>
+                                <th>IS DRAINING SERVER</th>
                                 <th>IS DISABLED SERVER</th>
                                 <th>DELETE</th>
                             </tr>
@@ -166,6 +167,9 @@
                                         <input class="toggle" type="checkbox" x-model="item.backup">
                                     </td>
                                     <td>
+                                        <input class="toggle" type="checkbox" x-model="item.drain">
+                                    </td>
+                                    <td>
                                         <input class="toggle" type="checkbox" x-model="item.disable">
                                     </td>
                                     <td>
@@ -211,6 +215,11 @@
         </li>
         <li>
             <strong>is_backup_server (default false):</strong> marks server as standby used only if primaries fail;
+        </li>
+        <li>
+            <strong>is_draining_server (default false):</strong> sends only clients already bound by the sticky cookie
+            to this server; new clients go to other servers. Without sticky cookie, the server receives no requests.
+            Ignored if the server is disabled. Requires nginx 1.29.6 or later.
         </li>
         <li>
             <strong>is_disabled_server (default false):</strong> permanently disables the server.

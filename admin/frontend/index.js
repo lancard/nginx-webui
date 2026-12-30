@@ -294,7 +294,7 @@ class FrontendApp {
             alert('aborted');
             return;
         }
-        upstream.nodes.push({ address: backendServer, weight: 1, maxFails: 3, failTimeout: 30, backup: false, disable: false });
+        upstream.nodes.push({ address: backendServer, weight: 1, maxFails: 3, failTimeout: 30, backup: false, drain: false, disable: false });
     }
 
     deleteBackendServer(upstream, backendServer) {

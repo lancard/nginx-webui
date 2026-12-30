@@ -32,6 +32,23 @@
     </i>
 </p>
 
+<h3 class="text-info">drain one of upstream backend and Apply nginx</h3>
+<p>
+    Only clients already bound by the sticky cookie keep using the backend. Call 'enable' to end draining.
+</p>
+<p>
+    <strong>
+        curl --insecure -H "Authorization: Bearer ${token}"
+        "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/drain"
+    </strong>
+</p>
+<p>
+    <i>
+        example) curl --insecure -H "Authorization: Bearer 1odNjAI9nqpwQJHTXVjhuhp9QfCPlJHT"
+        "https://localhost:81/api/upstream/test_service/127.0.0.1:8080/drain"
+    </i>
+</p>
+
 <h2 class="text-primary">'nginx.conf' HTTP directive Examples</h2>
 <pre>
 # charset
