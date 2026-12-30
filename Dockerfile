@@ -37,7 +37,8 @@ RUN --mount=type=bind,from=anubis,source=/anubis.deb,target=/tmp/anubis.deb \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
- && node -v && npm -v
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node -v && npm -v && npx -v
 
 # Copy configs and app
 COPY container_files/default_nginx.conf container_files/default_config.json container_files/default_anubis.yaml /default_config/
