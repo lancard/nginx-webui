@@ -22,21 +22,21 @@ class ACMEClient {
     constructor() {
         this.dnsServers = ["1.1.1.1", "8.8.8.8"];
         this.directoryUrl = 'https://acme-v02.api.letsencrypt.org/directory';
-        fetch(this.directoryUrl).then(r => r.json()).then(data => {
-            this.directory = data;
+        this.acmeKeyPath = '/data/cert/acme-account-key.pem';
+        this.init().catch(e => console.error(e));
+    }
 
-            this.acmeKeyPath = '/data/cert/acme-account-key.pem';
-            if (!fs.existsSync(this.acmeKeyPath)) {
-                const accountKey = this.createPrivateKey();
-                writeFileAtomic.sync(this.acmeKeyPath, accountKey);
-            }
+    // called again before issuing, if it failed at startup (e.g. no network)
+    async init() {
+        this.directory = await fetch(this.directoryUrl).then(r => r.json());
 
-            this.accountKeyPem = fs.readFileSync(this.acmeKeyPath, 'utf8');
-            this.createAccount();
-        }).catch(e => {
-            this.directory = {};
-            console.error(e);
-        });
+        if (!fs.existsSync(this.acmeKeyPath)) {
+            const accountKey = this.createPrivateKey();
+            writeFileAtomic.sync(this.acmeKeyPath, accountKey);
+        }
+
+        this.accountKeyPem = fs.readFileSync(this.acmeKeyPath, 'utf8');
+        await this.createAccount();
     }
 
     async createAccount() {
@@ -303,6 +303,8 @@ class ACMEClient {
         challengeCreateFn,
         challengeRemoveFn
     }) {
+        if (!this.kid) await this.init();
+
         const privateKeyPem =
             this.createPrivateKey();
 
@@ -383,6 +385,8 @@ class ACMEClient {
         challengeCreateFn,
         challengeRemoveFn = async () => { }
     }) {
+        if (!this.kid) await this.init();
+
         const privateKeyPem =
             this.createPrivateKey();
 

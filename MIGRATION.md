@@ -20,3 +20,9 @@
 
 ## 1.6.X to 1.7.X
 - pull image and recreate.
+
+## 1.7.X to 1.8.X
+- change image to 'ghcr.io/lancard/nginx-webui' in docker-compose.yml, then pull image and recreate.
+- press 'Apply nginx config' once.
+- certs are now renewed every month. wildcard certs are not renewed automatically: renew them by DNS (wildcard) in cert menu.
+- upstream names allow only A-Z a-z 0-9 _ . - (max 64 characters).

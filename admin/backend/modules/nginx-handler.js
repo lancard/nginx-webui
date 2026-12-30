@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import validator from 'validator';
 import NginxBeautify from 'nginxbeautify';
 import * as writeFileAtomic from 'write-file-atomic';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { read } from 'read-last-lines';
 
 // used as nginx upstream name, cookie name prefix and API path segment
@@ -25,6 +25,12 @@ class NginxHandler {
         catch (e) {
             return {};
         }
+    }
+
+    // changes whenever the saved config changes, to detect stale saves
+    getConfigVersion() {
+        if (!fs.existsSync(this.configFile)) return 'none';
+        return crypto.createHash('sha256').update(fs.readFileSync(this.configFile)).digest('hex');
     }
 
     saveConfig(configText) {
@@ -131,34 +137,39 @@ class NginxHandler {
                 nginxConfig = this.generateNginxConfig();
             }
 
-            writeFileAtomic.sync('/default_config/nginx.conf', nginxConfig);
         } catch (e) {
             if (callback) return callback({ error: e, stdout: null, stderr: e.message });
             return;
         }
 
-        exec("nginx -t -c /default_config/nginx.conf", (error, stdout, stderr) => {
-            const obj = { error, stdout, stderr };
-            if (callback) callback(obj);
+        this.checkNginxConfig(nginxConfig, obj => { if (callback) callback(obj); });
+    }
+
+    // same directory as the real file, because nginx resolves relative includes from there
+    checkNginxConfig(nginxConfig, callback) {
+        const testFile = `/etc/nginx/nginx-test-${crypto.randomUUID()}.conf`;
+        writeFileAtomic.sync(testFile, nginxConfig);
+
+        execFile("nginx", ["-t", "-c", testFile], (error, stdout, stderr) => {
+            fs.rmSync(testFile, { force: true });
+            callback({ error, stdout, stderr });
         });
     }
 
     applyConfig(callback) {
         const nginxConfig = this.generateNginxConfig();
 
-        writeFileAtomic.sync('/etc/nginx/nginx.conf', nginxConfig);
-        writeFileAtomic.sync('/data/nginx.conf', nginxConfig);
-
-        exec("nginx -s reload", (error, stdout, stderr) => {
-            const obj = {
-                error,
-                stdout,
-                stderr
-            };
-
-            if (callback) {
-                callback(obj);
+        // never overwrite nginx.conf with a broken one, or nginx cannot start after a restart
+        this.checkNginxConfig(nginxConfig, result => {
+            if (result.error) {
+                if (callback) callback(result);
+                return;
             }
+
+            writeFileAtomic.sync('/etc/nginx/nginx.conf', nginxConfig);
+            writeFileAtomic.sync('/data/nginx.conf', nginxConfig);
+
+            this.reloadNginx(callback);
         });
     }
 

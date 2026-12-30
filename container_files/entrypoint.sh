@@ -84,7 +84,8 @@ fi
 
 /docker-entrypoint.sh
 
-npm run start &
+# restart admin tool if it stops
+(while true; do npm run start || true; sleep 2; done) &
 anubis -target http://localhost:5000/ -policy-fname=/data/anubis.yaml > /var/log/anubis.log 2>/var/log/anubis.log &
 
 nginx -g "daemon off;"

@@ -51,7 +51,7 @@
                         <path d="M17 4v16" />
                     </svg>
                 </td>
-                <td><span x-text="item.domain"></span><div x-show="item.wildcard=='true'" x-text="`(*.${item.domain})`"></div></td>
+                <td><span x-text="item.domain"></span><div x-show="isWildcardCert(item)" x-text="`(*.${item.domain})`"></div></td>
                 <td>
                     <span x-text="item.adminEmail"></span>
                     <button class="btn btn-xs btn-soft btn-default" @click="changeCertEmail(item)">
@@ -65,7 +65,8 @@
                     </button>
                 </td>
                 <td>
-                    <select class="select select-xs" x-model="item.autoRenewal">
+                    <select class="select select-xs" x-model="item.autoRenewal" :disabled="isWildcardCert(item)"
+                        :title="isWildcardCert(item) ? 'wildcard certificate needs manual renewal by DNS' : ''">
                         <option value="false">NO (manual renewal)</option>
                         <option value="true">YES (auto renewal)</option>
                     </select>

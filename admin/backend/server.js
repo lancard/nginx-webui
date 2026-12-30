@@ -26,6 +26,11 @@ const version = (await import('../package.json', { with: { type: 'json' } })).de
 let previousDiskIOMs = 0;
 let previousDiskIOTime = dayjs();
 
+// keep the admin tool alive even if a single request or background task fails
+process.on('unhandledRejection', e => {
+    logger.error("Unhandled rejection: " + (e && e.stack || e));
+});
+
 process.once('SIGTERM', (code) => {
     process.exit(0);
 });
@@ -63,10 +68,9 @@ class Server {
 
     renewalCert() {
         const config = nginxHandler.loadConfig();
-        const twoMonthBefore = dayjs().add(-2, 'month');
+        const oneMonthBefore = dayjs().add(-1, 'month');
 
         try {
-            let renewExist = false;
             config.cert.forEach(cert => {
                 if (cert.domain == "localhost_nginx_webui") return;
 
@@ -77,37 +81,26 @@ class Server {
                 let lastTime = dayjs('1900-01-01', 'YYYY-MM-DD');
 
                 try {
+                    // HTTP challenge cannot issue wildcard, it would replace it with a single domain cert
+                    if (filename && certHandler.isWildcardCertFile(filename)) return;
+
                     const statObject = fs.statSync(filename);
                     if (statObject && statObject.mtime) lastTime = dayjs(statObject.mtime);
                 } catch (e) {
                     // not exist
                 }
 
-                if (lastTime.isAfter(twoMonthBefore))
+                if (lastTime.isAfter(oneMonthBefore))
                     return;
 
-                renewExist = true;
                 certHandler.renewCertHTTP(cert.domain, cert.adminEmail)
                     .then(() => {
-                        // logger.info("Auto renewal successful for domain " + cert.domain);                        
+                        nginxHandler.reloadNginx(() => logger.info("Reloaded nginx after cert renewal: " + cert.domain));
                     })
                     .catch(e => {
                         logger.error("Auto renewal failed for domain " + cert.domain + ": " + e);
                     });
             });
-
-            if (renewExist) {
-                setTimeout(() => {
-                    nginxHandler.reloadNginx((error, stdout, stderr) => {
-                        logger.info("Reloaded nginx after cert renewal");
-                        /*
-                        logger.info(error);
-                        logger.info(stdout)
-                        logger.info(stderr);
-                        */
-                    });
-                }, 60 * 1000);
-            }
         } catch (e) {
             logger.error(e);
         }
@@ -123,11 +116,6 @@ class Server {
 
         app.set('trust proxy', process.env.TRUST_PROXY ? +(process.env.TRUST_PROXY) : 1);
 
-        app.use(cookieParser());
-        app.use('/api', limiter);
-        app.use(express.urlencoded({ extended: false }));
-        app.use('/static', express.static('../frontend'));
-
         app.use((req, res, next) => {
             res.setHeader('X-Content-Type-Options', 'nosniff');
             res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -135,6 +123,11 @@ class Server {
             res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self';");
             next();
         });
+
+        app.use(cookieParser());
+        app.use('/api', limiter);
+        app.use(express.urlencoded({ extended: false, limit: '10mb' }));
+        app.use('/static', express.static('../frontend'));
 
         app.use((req, res, next) => {
             if (req.path.startsWith('/static') || req.path.startsWith('/api/upstream/') || req.path === '/' || req.path === '/favicon.ico' || req.path === '/api/login' || req.path === '/api/checkLogin' || req.path === '/api/logout') {
@@ -205,22 +198,24 @@ class Server {
             res.json({ success: true });
         });
 
-        app.get('/api/getNginxStatus', (req, res) => {
+        app.get('/api/getNginxStatus', (req, res, next) => {
             fetch('http://127.0.0.1:5000/status')
                 .then(apiRes => apiRes.text())
                 .then(resData => {
                     res.setHeader('Content-Type', 'text/html; charset=utf-8');
                     res.status(200).send(resData);
-                });
+                })
+                .catch(next);
         });
 
-        app.get('/api/getAnubisStatus', (req, res) => {
+        app.get('/api/getAnubisStatus', (req, res, next) => {
             fetch('http://127.0.0.1:9090/metrics')
                 .then(apiRes => apiRes.text())
                 .then(resData => {
                     res.setHeader('Content-Type', 'text/html; charset=utf-8');
                     res.status(200).send(resData);
-                });
+                })
+                .catch(next);
         });
 
         app.get('/api/getCertList', (req, res) => {
@@ -267,12 +262,13 @@ class Server {
                 });
         });
 
-        app.get('/api/getNetworkBytes', (req, res) => {
+        app.get('/api/getNetworkBytes', (req, res, next) => {
             si.networkStats()
-                .then(data => { res.json({ rx: data[0].rx_sec, tx: data[0].tx_sec }); });
+                .then(data => { res.json({ rx: data[0].rx_sec, tx: data[0].tx_sec }); })
+                .catch(next);
         });
 
-        app.get('/api/getCurrentLoad', (req, res) => {
+        app.get('/api/getCurrentLoad', (req, res, next) => {
             Promise.all([si.currentLoad(), si.mem(), si.disksIO()])
                 .then(([cpuData, memData, diskData]) => {
                     let usagePercent = 0;
@@ -289,7 +285,8 @@ class Server {
                     previousDiskIOTime = currentTime;
 
                     res.json({ cpuLoad: cpuData.currentLoad, memLoad: (memData.total - memData.available) / memData.total * 100, diskLoad: usagePercent });
-                });
+                })
+                .catch(next);
         });
 
         app.get('/api/getNginxAccessLog', (req, res) => {
@@ -319,7 +316,10 @@ class Server {
             res.json({ success: true });
         });
 
-        app.get('/api/getConfig', (req, res) => res.json(nginxHandler.loadConfig()));
+        app.get('/api/getConfig', (req, res) => {
+            res.setHeader('X-Config-Version', nginxHandler.getConfigVersion());
+            res.json(nginxHandler.loadConfig());
+        });
 
         app.post('/api/saveConfig', (req, res) => {
             if (!req.body.config) { res.sendStatus(500); return; }
@@ -330,8 +330,14 @@ class Server {
                 return;
             }
 
+            // the upstream API or another browser may have changed the config after this page was loaded
+            if (req.body.force != 'true' && req.body.version !== nginxHandler.getConfigVersion()) {
+                res.json({ success: false, conflict: true, message: "config was changed elsewhere" });
+                return;
+            }
+
             nginxHandler.saveConfig(req.body.config);
-            res.json({ success: true });
+            res.json({ success: true, version: nginxHandler.getConfigVersion() });
         });
 
         app.post('/api/previewConfig', (req, res) => {
@@ -399,6 +405,11 @@ class Server {
         });
 
         app.get('/api/upstream/:upstream_name/:backend_address/:enable_type', (req, res) => {
+            if (!['enable', 'drain', 'disable'].includes(req.params.enable_type)) {
+                res.status(400).json({ error: "Unknown action (enable, drain, disable or connections)" });
+                return;
+            }
+
             try {
                 const config = nginxHandler.loadConfig();
                 const { upstream_name, backend_address } = req.params;
@@ -419,7 +430,8 @@ class Server {
                     nginxHandler.saveConfig(JSON.stringify(config, null, '\t'));
                 }
 
-                nginxHandler.applyConfig(obj => res.json(obj));
+                // let 'curl -f' notice that the change is not applied
+                nginxHandler.applyConfig(obj => res.status(obj.error ? 500 : 200).json(obj));
             } catch (e) {
                 logger.error("Upstream route error: " + e);
                 res.status(400).json({ error: "No such upstream or backend address" });

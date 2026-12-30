@@ -153,6 +153,15 @@ class FrontendApp {
     }
 
 
+    parseJson(res) {
+        if (res.status == 401) {
+            alert('session ended. move to login page');
+            location.href = 'login.html';
+        }
+        if (!res.ok) throw new Error(`request failed (HTTP ${res.status})`);
+        return res.json();
+    }
+
     showError(error) {
         alert("error : " + error.toString());
     }
@@ -446,9 +455,9 @@ class FrontendApp {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ logrotate: this.main.logrotate })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => alert("saved."))
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     loadAnubisConfig() {
@@ -464,9 +473,9 @@ class FrontendApp {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ anubisConfig: this.main.anubisConfig })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => alert("saved."))
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     updatePreviewConfig() {
@@ -490,14 +499,17 @@ class FrontendApp {
                     this.handleAjaxError(res, 'error', null);
                     throw new Error('unauthorized');
                 }
+                this.configVersion = res.headers.get('X-Config-Version');
                 return res.json();
             });
     }
 
-    saveConfig() {
+    saveConfig(force = false) {
         // check auto renewal for already generated cert
         let checkFailed = false;
         this.main.nginx.cert.forEach(cert => {
+            if (this.isWildcardCert(cert)) cert.autoRenewal = 'false';
+
             if (cert.autoRenewal == "true" &&
                 (cert.created == null || !cert.created || cert.created == "")) {
                 alert('Only previously issued certificates are eligible for auto renewal: ' + cert.domain);
@@ -513,26 +525,31 @@ class FrontendApp {
         fetch('/api/saveConfig', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ config: JSON.stringify(this.main.nginx, null, '\t') })
+            body: new URLSearchParams({ config: JSON.stringify(this.main.nginx, null, '\t'), version: this.configVersion, force })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => {
                 if (ret.success) {
+                    this.configVersion = ret.version;
                     alert("save success. you can preview config in 'Preview nginx.conf' menu.");
                     this.updatePreviewConfig();
+                }
+                else if (ret.conflict) {
+                    if (confirm("Config was changed by the upstream API or another browser after this page was loaded.\nOK: overwrite it with this page\nCancel: do not save (reload the page to see the changes)"))
+                        this.saveConfig(true);
                 }
                 else {
                     alert(ret.message || 'save failed');
                 }
             })
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     testConfig() {
         fetch('/api/testConfig', { method: 'POST' })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => { alert(ret.stderr); })
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     applyConfig() {
@@ -540,9 +557,8 @@ class FrontendApp {
             return;
 
         fetch('/api/applyConfig', { method: 'POST' })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => {
-                // nginx.conf is rewritten even if reload fails
                 this.updatePreviewConfig();
 
                 if (ret.error == null && ret.stdout == "" && ret.stderr == "") {
@@ -552,7 +568,7 @@ class FrontendApp {
                     alert(ret.stderr);
                 }
             })
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     renewCertHTTP(item) {
@@ -647,6 +663,11 @@ class FrontendApp {
         item.adminEmail = newEmail;
     }
 
+    // 'true' (config) or true (file status)
+    isWildcardCert(cert) {
+        return "" + cert.wildcard == 'true';
+    }
+
     updateCertListFromFileStatus() {
         fetch('/api/getCertList')
             .then(res => res.json())
@@ -657,6 +678,8 @@ class FrontendApp {
                         if (cert.domain == status.domain) {
                             cert.created = status.created;
                             cert.modified = status.modified;
+                            cert.wildcard = status.wildcard;
+                            if (status.wildcard) cert.autoRenewal = 'false';
                         }
                     });
                 });
