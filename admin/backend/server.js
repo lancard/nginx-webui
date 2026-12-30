@@ -19,6 +19,7 @@ import loginHandler from './modules/login-handler.js';
 import nginxHandler from './modules/nginx-handler.js';
 import logrotateHandler from './modules/logrotate-handler.js';
 import connectionHandler from './modules/connection-handler.js';
+import notificationHandler from './modules/notification-handler.js';
 
 // import version string
 const version = (await import('../package.json', { with: { type: 'json' } })).default.version;
@@ -61,6 +62,8 @@ class Server {
             max: 20
         });
 
+        this.renewingDomains = new Set();
+
         this.app = express();
         this.setupRoutes();
     }
@@ -93,16 +96,55 @@ class Server {
                 if (lastTime.isAfter(oneMonthBefore))
                     return;
 
-                certHandler.renewCertHTTP(cert.domain, cert.adminEmail)
-                    .then(() => {
-                        nginxHandler.reloadNginx(() => logger.info("Reloaded nginx after cert renewal: " + cert.domain));
-                    })
-                    .catch(e => {
-                        logger.error("Auto renewal failed for domain " + cert.domain + ": " + e);
-                    });
+                if (this.renewingDomains.has(cert.domain)) return;
+
+                this.runCertRenewal(cert.domain, () => certHandler.renewCertHTTP(cert.domain, cert.adminEmail));
             });
         } catch (e) {
             logger.error(e);
+        }
+    }
+
+    // runs in background and reports the result as a notification. resolves to true on success
+    async runCertRenewal(domain, renew) {
+        this.renewingDomains.add(domain);
+
+        try {
+            await renew();
+        } catch (e) {
+            logger.error("renewal failed for domain " + domain + ": " + e);
+            notificationHandler.add('error', `Certificate renewal failed: ${domain}`, e.message);
+            return false;
+        } finally {
+            this.renewingDomains.delete(domain);
+        }
+
+        nginxHandler.reloadNginx(result => {
+            if (result.error)
+                notificationHandler.add('warning', `Certificate renewed, but nginx reload failed: ${domain}`, result.stderr);
+            else
+                notificationHandler.add('success', `Certificate renewed: ${domain}`, 'nginx was reloaded.');
+        });
+        return true;
+    }
+
+    notifyExpiringCerts() {
+        try {
+            certHandler.getExpiryList().forEach(({ domain, validTo }) => {
+                const days = Math.floor((validTo - Date.now()) / (24 * 60 * 60 * 1000));
+                const step = [0, 3, 7, 14].find(e => days < e);
+                if (step === undefined) return;
+
+                // once per step
+                const key = `expiry|${domain}|${validTo.toISOString()}|${step}`;
+                const date = validTo.toISOString().slice(0, 10);
+                if (days < 0)
+                    notificationHandler.add('error', `Certificate expired: ${domain}`, `Expired on ${date}.`, key);
+                else
+                    notificationHandler.add('warning', `Certificate expires soon: ${domain}`, `Expires on ${date} (${days} days left). Renew it in the cert menu.`, key);
+            });
+        } catch (e) {
+            logger.error("Certificate expiry check error: " + e);
         }
     }
 
@@ -232,34 +274,41 @@ class Server {
             res.json({ success: true });
         });
 
+        // returns immediately. the result is sent as a notification
         app.post('/api/renewCertHTTP', (req, res) => {
-            const domain = req.body.domain;
-            const email = req.body.email;
-            certHandler.renewCertHTTP(domain, email)
-                .then(() => {
-                    res.json({ success: true });
-                }).catch(e => {
-                    res.json({ success: false, message: e.toString() });
-                    logger.error("renewal failed for domain " + domain + ": " + e);
+            const { domain, email } = req.body;
+            if (this.renewingDomains.has(domain)) {
+                res.json({ success: false, message: 'renewal is already in progress' });
+                return;
+            }
+
+            this.runCertRenewal(domain, () => certHandler.renewCertHTTP(domain, email));
+            res.json({ success: true });
+        });
+
+        // returns TXT values to set. the result is sent as a notification
+        app.post('/api/renewCertDNS', (req, res) => {
+            const { domain, email } = req.body;
+            const wildcard = req.body.wildcard == 'true';
+            if (this.renewingDomains.has(domain)) {
+                res.json({ success: false, message: 'renewal is already in progress' });
+                return;
+            }
+
+            this.runCertRenewal(domain, () => certHandler.renewCertDNS(domain, email, wildcard, (txtValues) => { res.json(txtValues); }))
+                .then(success => {
+                    // finished without TXT challenge
+                    if (!res.writableEnded) res.json({ success });
                 });
         });
 
-        app.post('/api/renewCertDNS', (req, res) => {
-            const domain = req.body.domain;
-            const email = req.body.email;
-            const wildcard = req.body.wildcard == 'true' ? true : false;
-            certHandler.renewCertDNS(domain, email, wildcard, (cert) => { res.json(cert); })
-                .then(() => {
-                    // check response closed
-                    if (!res.writableEnded) {
-                        res.json({ success: true });
-                    }
-                }).catch(e => {
-                    if (!res.writableEnded) {
-                        res.json({ success: false, message: e.toString() });
-                    }
-                    logger.error("renewal failed for domain " + domain + ": " + e);
-                });
+        app.get('/api/getNotifications', (req, res) => {
+            res.json({ list: notificationHandler.list, renewingDomains: [...this.renewingDomains] });
+        });
+
+        app.post('/api/markNotificationsRead', (req, res) => {
+            notificationHandler.markRead(+req.body.lastId);
+            res.json({ success: true });
         });
 
         app.get('/api/getNetworkBytes', (req, res, next) => {
@@ -431,7 +480,15 @@ class Server {
                 }
 
                 // let 'curl -f' notice that the change is not applied
-                nginxHandler.applyConfig(obj => res.status(obj.error ? 500 : 200).json(obj));
+                nginxHandler.applyConfig(obj => {
+                    const target = `${req.params.enable_type} ${upstream_name} / ${backend_address}`;
+                    if (obj.error)
+                        notificationHandler.add('error', `Upstream API failed: ${target}`, 'Saved but not applied. ' + obj.stderr);
+                    else
+                        notificationHandler.add('info', `Upstream API: ${target}`);
+
+                    res.status(obj.error ? 500 : 200).json(obj);
+                });
             } catch (e) {
                 logger.error("Upstream route error: " + e);
                 res.status(400).json({ error: "No such upstream or backend address" });
@@ -479,7 +536,10 @@ class Server {
     start() {
         this.app.listen(this.port, () => logger.info(`listening on port ${this.port}`));
         this.registerInterval(7 * 60 * 60 * 1000, () => { this.renewalCert(); }, false); // check cert renewal every 7 hours
-        this.registerInterval(24 * 60 * 60 * 1000, () => { logrotateHandler.rotateLog() }); // run daily
+        this.registerInterval(24 * 60 * 60 * 1000, () => {
+            logrotateHandler.rotateLog(message => notificationHandler.add('error', 'Log rotation failed', message));
+        }); // run daily
+        this.registerInterval(24 * 60 * 60 * 1000, () => { this.notifyExpiringCerts(); }); // run daily
     }
 }
 

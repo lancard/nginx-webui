@@ -71,7 +71,7 @@
                         <option value="true">YES (auto renewal)</option>
                     </select>
                 </td>
-                <td><span class="loading loading-spinner loading-sm" x-show="item.renewing"></span><span x-show="!item.renewing">OK</span></td>
+                <td><span class="loading loading-spinner loading-sm" x-show="uiComponent.main.renewingDomains.includes(item.domain)"></span><span x-show="!uiComponent.main.renewingDomains.includes(item.domain)">OK</span></td>
                 <td>
                     <span x-text="item.created"></span><br>
                     <span x-text="item.modified"></span>

@@ -127,6 +127,9 @@ class FrontendApp {
             },
             showNginxButtonGroup: false,
             connectionSummary: emptyConnectionSummary(),
+            notifications: [],
+            toasts: [],
+            renewingDomains: [],
             chartGroups,
             chartValues: {},
             nginxPreview: {
@@ -580,28 +583,22 @@ class FrontendApp {
         if (!confirm('Are you sure you want to do HTTP-challenge?'))
             return;
 
-        item.renewing = true;
-        item.renewingMethod = 'HTTP';
-
         fetch('/api/renewCertHTTP', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ domain: item.domain, email: item.adminEmail })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => {
-                delete item.renewing;
-                delete item.renewingMethod;
-
-                if (ret.success) {
-                    alert('success');
+                if (!ret.success) {
+                    alert(ret.message || 'failed');
                     return;
                 }
-                else {
-                    alert(ret.message || 'failed');
-                }
+
+                this.loadNotifications();
+                alert('Started. The result will be shown in notifications (bell icon).');
             })
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     renewCertDNS(item, wildcard) {
@@ -613,18 +610,14 @@ class FrontendApp {
         if (!confirm("Are you sure you want to do DNS-challenge?\n(It is recommended that you be prepared to change your DNS '_acme-challenge' TXT record.)"))
             return;
 
-        item.renewing = true;
-        item.renewingMethod = 'DNS';
-
         fetch('/api/renewCertDNS', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ domain: item.domain, email: item.adminEmail, wildcard: wildcard })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => {
-                delete item.renewing;
-                delete item.renewingMethod;
+                this.loadNotifications();
 
                 // challenge
                 if (Array.isArray(ret)) {
@@ -636,21 +629,14 @@ class FrontendApp {
                         prompt("set your DNS TXT(_acme-challenge) record to:", ret[0]);
                     }
 
-                    alert("request sent. If your request is successful, the cert list renewal time will be updated within a few minutes.");
+                    alert("Waiting for the DNS record (up to 30 minutes). The result will be shown in notifications (bell icon).");
                     return;
                 }
 
-                if (ret.success) {
-                    alert('success (not due date)');
-                    return;
-                }
-
-                if (!ret.success) {
-                    alert(ret.message || 'failed');
-                    return;
-                }
+                // other results are shown in notifications
+                if (ret.message) alert(ret.message);
             })
-            .catch(err => console.error(err));
+            .catch(this.showError);
     }
 
     changeCertEmail(item) {
@@ -753,6 +739,58 @@ class FrontendApp {
             .catch(err => console.error(err));
     }
 
+    loadNotifications() {
+        fetch('/api/getNotifications')
+            .then(res => {
+                if (!res.ok) throw new Error('getNotifications failed: ' + res.status);
+                return res.json();
+            })
+            .then(ret => {
+                const main = this.uiComponent.main;
+
+                // toast only what arrived after this page was loaded
+                if (this.lastNotificationId !== undefined) {
+                    ret.list.filter(e => e.id > this.lastNotificationId && !e.read).reverse().forEach(e => {
+                        main.toasts.push(e);
+                        setTimeout(() => this.closeToast(e.id), 8000);
+                    });
+                }
+
+                this.lastNotificationId = Math.max(this.lastNotificationId || 0, ret.list[0]?.id || 0);
+                main.notifications = ret.list;
+                main.renewingDomains = ret.renewingDomains;
+            })
+            .catch(err => console.error(err));
+    }
+
+    closeToast(id) {
+        this.uiComponent.main.toasts = this.uiComponent.main.toasts.filter(e => e.id != id);
+    }
+
+    getUnreadCount() {
+        return this.uiComponent.main.notifications.filter(e => !e.read).length;
+    }
+
+    // called when the menu is closed, so new items stay marked while reading
+    markNotificationsRead() {
+        if (this.getUnreadCount() == 0) return;
+
+        this.uiComponent.main.notifications.forEach(e => { e.read = true; });
+        fetch('/api/markNotificationsRead', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ lastId: this.lastNotificationId })
+        }).catch(err => console.error(err));
+    }
+
+    formatTime(time) {
+        return dayjs(time).format('YYYY-MM-DD HH:mm');
+    }
+
+    getNotificationBadge(level) {
+        return { success: 'badge-success', warning: 'badge-warning', error: 'badge-error' }[level] || 'badge-info';
+    }
+
     addChartValue(id, value) {
         chartInstanceMap[id].addChartData(dayjs().format("HH:mm:ss"), value);
         this.uiComponent.main.chartValues[id] = value;
@@ -824,6 +862,7 @@ class FrontendApp {
             .catch(err => console.error(err));
 
         this.updateCertListFromFileStatus();
+        this.loadNotifications();
 
         fetch('/api/getConnectionSummary')
             .then(res => {

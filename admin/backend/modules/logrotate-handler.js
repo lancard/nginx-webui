@@ -8,11 +8,12 @@ class LogrotateHandler {
         this.configPath = options.configPath || '/data/logrotate.conf';
     }
 
-    rotateLog() {
+    rotateLog(onError = () => { }) {
         try {
             exec("/usr/sbin/logrotate /data/logrotate.conf", (error, stdout, stderr) => {
                 // logger.info(["result", error, stdout, stderr]);
                 logger.info("log rotation executed");
+                if (error) onError(stderr || error.message);
             });
         }
         catch (e) {

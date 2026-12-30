@@ -320,6 +320,46 @@
                     </select>
                 </li>
                 <li>
+                    <details class="dropdown dropdown-end mr-2 py-2" @click.outside="$el.open = false"
+                        @toggle="if (!$el.open) markNotificationsRead()">
+                        <summary class="btn btn-sm btn-ghost btn-circle m-1" aria-label="Notifications">
+                            <div class="indicator">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" class="size-5">
+                                    <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+                                    <path
+                                        d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+                                </svg>
+                                <span class="indicator-item badge badge-error badge-xs" x-show="getUnreadCount() > 0"
+                                    x-text="getUnreadCount()"></span>
+                            </div>
+                        </summary>
+                        <div
+                            class="dropdown-content w-96 max-w-[90vw] rounded-box border border-base-content/15 bg-base-100 text-left shadow-xl">
+                            <div class="border-b border-base-content/15 px-4 py-3 text-sm font-semibold">Notifications
+                            </div>
+                            <p class="p-4 text-sm text-base-content/60"
+                                x-show="uiComponent.main.notifications.length == 0">No notifications</p>
+                            <ul class="max-h-96 divide-y divide-base-content/10 overflow-y-auto">
+                                <template x-for="item in uiComponent.main.notifications" :key="item.id">
+                                    <li class="px-4 py-3" :class="item.read ? '' : 'bg-primary/10'">
+                                        <div class="flex items-center justify-between">
+                                            <span class="badge badge-xs" :class="getNotificationBadge(item.level)"
+                                                x-text="item.level"></span>
+                                            <span class="text-xs text-base-content/60"
+                                                x-text="formatTime(item.time)"></span>
+                                        </div>
+                                        <div class="mt-1 text-sm font-semibold wrap-anywhere" x-text="item.title"></div>
+                                        <div class="text-xs text-base-content/70 wrap-anywhere" x-show="item.message"
+                                            x-text="item.message"></div>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+                    </details>
+                </li>
+                <li>
                     <details class="dropdown dropdown-end mr-2 py-2">
                         <summary class="btn btn-sm m-1 border-base-content">
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
@@ -405,6 +445,20 @@
     </main>
 
     <!-- +++++++++++++++++++++++++++++++++++++++ templates below +++++++++++++++++++++++++++++++++++++++ -->
+    <!-- new notifications -->
+    <div class="fixed right-4 top-16 z-50 flex w-96 max-w-[90vw] flex-col gap-2" role="status">
+        <template x-for="item in uiComponent.main.toasts" :key="item.id">
+            <div class="rounded-box border border-base-content/15 bg-base-100 p-4 shadow-xl">
+                <div class="flex items-center justify-between">
+                    <span class="badge badge-xs" :class="getNotificationBadge(item.level)" x-text="item.level"></span>
+                    <button class="btn btn-ghost btn-xs btn-circle" aria-label="Close" @click="closeToast(item.id)">X</button>
+                </div>
+                <div class="text-sm font-semibold wrap-anywhere" x-text="item.title"></div>
+                <div class="text-xs text-base-content/70 wrap-anywhere" x-show="item.message" x-text="item.message"></div>
+            </div>
+        </template>
+    </div>
+
     <!-- save/test/apply button groups -->
     <div class="fixed bottom-8 right-8 bg-neutral shadow-lg rounded-xl p-6 flex flex-col gap-2 z-50"
         x-show="uiComponent.main.showNginxButtonGroup">

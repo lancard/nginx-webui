@@ -60,6 +60,21 @@ class CertHandler {
         return ret;
     }
 
+    getExpiryList() {
+        const ret = [];
+        fs.readdirSync(this.certRoot).forEach(domain => {
+            const certPath = this.getFullChainPath(domain);
+            if (!certPath) return;
+
+            try {
+                ret.push({ domain, validTo: new Date(new X509Certificate(fs.readFileSync(certPath)).validTo) });
+            } catch (e) {
+                logger.error(`failed to read certificate of ${domain}: ${e}`);
+            }
+        });
+        return ret;
+    }
+
     uploadCert(domain, cert, key) {
         if (!validator.isFQDN(domain, { require_tld: false })) {
             throw new Error('invalid domain');

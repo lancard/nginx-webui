@@ -161,8 +161,8 @@ class ACMEClient {
         };
     }
 
-    async waitValid(url) {
-        while (true) {
+    async waitValid(url, retry = 150) { // 5 min limit
+        for (let i = 0; i < retry; i++) {
             const r = await this.signedRequest(url);
 
             const data = await r.json();
@@ -179,6 +179,8 @@ class ACMEClient {
 
             await sleep(2000);
         }
+
+        throw new Error('timeout while waiting for validation');
     }
 
     async waitDnsResolve(name, expectedArray, retry = 6 * 30) { // 30 min limit
