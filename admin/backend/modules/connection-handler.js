@@ -2,15 +2,15 @@ import fs from 'fs';
 import net from 'net';
 import dns from 'dns';
 
-// ESTABLISHED, SYN_SENT, CLOSE_WAIT (see include/net/tcp_states.h in linux kernel)
-const activeTcpStates = ['01', '02', '08'];
+// see include/net/tcp_states.h in linux kernel
+const activeTcpStates = ['01', '02', '08']; // ESTABLISHED, SYN_SENT, CLOSE_WAIT
+const listenTcpState = '0A';
 
 // admin tool port in default_nginx.conf
 const adminPort = 81;
 
 class ConnectionHandler {
     constructor(options = {}) {
-        this.nginxConfigFile = options.nginxConfigFile || '/etc/nginx/nginx.conf';
         this.procFiles = options.procFiles || ['/proc/net/tcp', '/proc/net/tcp6'];
     }
 
@@ -51,6 +51,7 @@ class ConnectionHandler {
 
     async readConnections() {
         const connections = [];
+        const listenPorts = new Set();
 
         for (const file of this.procFiles) {
             let text;
@@ -64,61 +65,35 @@ class ConnectionHandler {
 
             text.split('\n').slice(1).forEach(line => {
                 const columns = line.trim().split(/\s+/);
-                if (columns.length < 4 || !activeTcpStates.includes(columns[3])) return;
-                connections.push({ local: this.parseProcAddress(columns[1]), peer: this.parseProcAddress(columns[2]) });
+                if (columns.length < 4) return;
+
+                const [, local, peer, state] = columns;
+                if (state == listenTcpState)
+                    listenPorts.add(this.parseProcAddress(local).port);
+                else if (activeTcpStates.includes(state))
+                    connections.push({ local: this.parseProcAddress(local), peer: this.parseProcAddress(peer) });
             });
         }
 
-        return connections;
-    }
-
-    // use the same resolver as nginx, to look at the same backend IPs
-    async resolveHost(host, nginxConfig) {
-        if (net.isIP(host)) return [this.normalizeIp(host)];
-
-        const match = /^\s*resolver\s+([^;]+);/m.exec(nginxConfig);
-        const servers = match ? match[1].trim().split(/\s+/).filter(e => net.isIP(e.replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1'))) : [];
-
-        if (servers.length == 0) {
-            const list = await dns.promises.lookup(host, { all: true });
-            return list.map(e => this.normalizeIp(e.address));
-        }
-
-        const resolver = new dns.promises.Resolver({ timeout: 2000, tries: 2 });
-        resolver.setServers(servers);
-        const results = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
-        const ips = results.filter(e => e.status == 'fulfilled').flatMap(e => e.value);
-        if (ips.length == 0) throw results[0].reason;
-        return ips.map(e => this.normalizeIp(e));
-    }
-
-    getListenPorts(nginxConfig) {
-        const ports = new Set();
-        for (const [, address] of nginxConfig.matchAll(/^\s*listen\s+([^\s;]+)/gm)) {
-            if (address.startsWith('unix:')) continue;
-            const match = /(?:^|:)(\d+)$/.exec(address);
-            ports.add(match ? +match[1] : 80);
-        }
-        return [...ports];
+        return { connections, listenPorts: [...listenPorts] };
     }
 
     // throws if the backend IP is unknown, because unknown is not zero
-    async countBackend(address, nginxConfig, connections) {
+    async countBackend(address, connections) {
         const { host, port } = this.parseAddress(address);
-        const ips = [...new Set(await this.resolveHost(host, nginxConfig))];
+        const resolved = await dns.promises.lookup(host, { all: true });
+        const ips = [...new Set(resolved.map(e => this.normalizeIp(e.address)))];
         const count = connections.filter(e => e.peer.port == port && ips.includes(e.peer.ip)).length;
         return { port, ips, connections: count };
     }
 
     async getBackendConnections(address) {
-        const nginxConfig = await fs.promises.readFile(this.nginxConfigFile, 'utf8');
-        return (await this.countBackend(address, nginxConfig, await this.readConnections())).connections;
+        const { connections } = await this.readConnections();
+        return (await this.countBackend(address, connections)).connections;
     }
 
     async getSummary(upstreams) {
-        const nginxConfig = await fs.promises.readFile(this.nginxConfigFile, 'utf8');
-        const connections = await this.readConnections();
-        const listenPorts = this.getListenPorts(nginxConfig);
+        const { connections, listenPorts } = await this.readConnections();
         const isLoopback = ip => ip.startsWith('127.') || ip == '::1';
         const inbound = connections.filter(e => listenPorts.includes(e.local.port) && !isLoopback(e.peer.ip));
         const admin = inbound.filter(e => e.local.port == adminPort).length;
@@ -128,7 +103,7 @@ class ConnectionHandler {
             inbound: { total: inbound.length, admin, service: inbound.length - admin },
             upstreams: await Promise.all((upstreams || []).map(async e => {
                 const nodes = await Promise.all(e.nodes.map(ee =>
-                    this.countBackend(ee.address, nginxConfig, connections)
+                    this.countBackend(ee.address, connections)
                         .catch(error => ({ port: null, ips: [], connections: null, error: error.message }))
                         .then(result => ({ address: ee.address, ...result }))));
 
