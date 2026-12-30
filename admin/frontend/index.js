@@ -512,6 +512,9 @@ class FrontendApp {
         fetch('/api/applyConfig', { method: 'POST' })
             .then(res => res.json())
             .then(ret => {
+                // nginx.conf is rewritten even if reload fails
+                this.updatePreviewConfig();
+
                 if (ret.error == null && ret.stdout == "" && ret.stderr == "") {
                     alert("success");
                 }
