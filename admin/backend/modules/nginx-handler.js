@@ -12,6 +12,9 @@ import { read } from 'read-last-lines';
 // (keep in sync with admin/frontend/index.js)
 const upstreamNameRegex = /^[A-Za-z0-9_.-]{1,64}$/;
 
+// keep in sync with admin/frontend/index.js
+const logFiles = ['access.log', 'error.log', 'admin_access.log', 'admin_error.log'];
+
 class NginxHandler {
     constructor(options = {}) {
         this.nginxBeautifier = new NginxBeautify();
@@ -209,12 +212,9 @@ class NginxHandler {
         });
     }
 
-    getNginxAccessLog(lines = 1000) {
-        return read('/var/log/nginx/access.log', lines);
-    }
-
-    getNginxErrorLog(lines = 1000) {
-        return read('/var/log/nginx/error.log', lines);
+    async getNginxLog(file, lines = 1000) {
+        if (!logFiles.includes(file)) throw new Error('unknown log file: ' + file);
+        return read('/var/log/nginx/' + file, lines);
     }
 
     getCurrentConfig() {

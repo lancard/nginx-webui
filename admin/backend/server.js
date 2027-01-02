@@ -381,12 +381,10 @@ class Server {
                 .catch(next);
         });
 
-        app.get('/api/getNginxAccessLog', (req, res) => {
-            nginxHandler.getNginxAccessLog(1000).then((lines) => res.send(lines)).catch(err => res.status(500).send('ERROR'));
-        });
-
-        app.get('/api/getNginxErrorLog', (req, res) => {
-            nginxHandler.getNginxErrorLog(1000).then((lines) => res.send(lines)).catch(err => res.status(500).send('ERROR'));
+        app.get('/api/getNginxLog/:file', (req, res) => {
+            nginxHandler.getNginxLog(req.params.file)
+                .then(lines => res.type('text/plain').send(lines))
+                .catch(() => res.status(404).type('text/plain').send('(no log file)'));
         });
 
         app.get('/api/getLogrotate', (req, res) => {

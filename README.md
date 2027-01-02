@@ -34,7 +34,7 @@
 - **NGINX Status Dashboard**: Real-time stats including active OS-level connections.
 - **Dark Mode & Themes**: Modern UI with theme switching support.
 - **Backend Health Check**: Ping and verify backend server availability.
-- Nginx access / error log display.
+- Nginx access / error log display. The admin tool (port 81) has its own logs: `admin_access.log` and `admin_error.log`.
 - **Users & 2FA**: multiple login accounts (all with full permission) and optional two-factor authentication (TOTP) with an authenticator app.
 - **IP Blocking**: block IPs or CIDR ranges in all sites from one page.
 - **Notifications**: certificate renewal results, certificates about to expire, upstream API calls and log rotation failures.

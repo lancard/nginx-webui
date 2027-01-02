@@ -142,6 +142,13 @@ class FrontendApp {
             totpForm: { secret: '', qr: '', code: '' },
             showNginxButtonGroup: false,
             connectionSummary: emptyConnectionSummary(),
+            // keep in sync with admin/backend/modules/nginx-handler.js
+            nginxLogs: [
+                { file: 'access.log', title: 'Sites' },
+                { file: 'error.log', title: 'Sites' },
+                { file: 'admin_access.log', title: 'Admin tool (port 81)' },
+                { file: 'admin_error.log', title: 'Admin tool (port 81)' }
+            ].map(e => ({ ...e, text: '(click refresh button to display)' })),
             notifications: [],
             toasts: [],
             renewingDomains: [],
@@ -515,23 +522,13 @@ class FrontendApp {
     }
 
     viewNginxLog() {
-        nginxAccessLog.value = "Loading...";
-        nginxErrorLog.value = "Loading...";
-
-        fetch('/api/getNginxAccessLog')
-            .then(res => res.text())
-            .then(ret => {
-                nginxAccessLog.value = ret;
-                nginxAccessLog.scrollTop = nginxAccessLog.scrollHeight;
-            })
-            .catch(err => console.error(err));
-        fetch('/api/getNginxErrorLog')
-            .then(res => res.text())
-            .then(ret => {
-                nginxErrorLog.value = ret;
-                nginxErrorLog.scrollTop = nginxErrorLog.scrollHeight;
-            })
-            .catch(err => console.error(err));
+        this.uiComponent.main.nginxLogs.forEach(log => {
+            log.text = 'Loading...';
+            fetch('/api/getNginxLog/' + log.file)
+                .then(res => res.text())
+                .then(ret => { log.text = ret; })
+                .catch(err => console.error(err));
+        });
     }
 
     loadVersion() {

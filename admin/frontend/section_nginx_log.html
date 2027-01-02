@@ -1,6 +1,6 @@
 <h1>
     Access/Error Log
-    <span class="desc-text">Display access.log / error.log</span>
+    <span class="desc-text">Display logs of your sites and the admin tool</span>
 </h1>
 
 <div class="text-center p-4">
@@ -16,12 +16,10 @@
     </button>
 </div>
 
-<fieldset class="fieldset">
-    <legend class="fieldset-legend">/var/log/nginx/access.log (last 1000 lines)</legend>
-    <textarea class="textarea w-full" rows="15" id="nginxAccessLog">(click refresh button to display)</textarea>
-</fieldset>
-
-<fieldset class="fieldset">
-    <legend class="fieldset-legend">/var/log/nginx/error.log (last 1000 lines)</legend>
-    <textarea class="textarea w-full" rows="15" id="nginxErrorLog">(click refresh button to display)</textarea>
-</fieldset>
+<template x-for="log in uiComponent.main.nginxLogs" :key="log.file">
+    <fieldset class="fieldset">
+        <legend class="fieldset-legend" x-text="`${log.title} - /var/log/nginx/${log.file} (last 1000 lines)`"></legend>
+        <textarea class="textarea w-full" rows="15" readonly
+            x-effect="$el.value = log.text; $el.scrollTop = $el.scrollHeight"></textarea>
+    </fieldset>
+</template>
