@@ -31,7 +31,13 @@
                         <path d="M17 4v16" />
                     </svg>
                     <div class="card-title text-sm mb-1 mr-4 fw-bold" x-text="site.siteName">test_domain_https</div>
-                    <button class="btn btn-xs btn-soft btn-success" @click="addLocation(site)">
+                    <div class="join mr-4">
+                        <button class="btn btn-xs join-item" :class="site.easy ? 'btn-primary' : 'btn-soft'"
+                            @click="if (!site.easy) switchToEasy(site)">Easy</button>
+                        <button class="btn btn-xs join-item" :class="site.easy ? 'btn-soft' : 'btn-primary'"
+                            @click="if (site.easy) switchToAdvanced(site)">Advanced</button>
+                    </div>
+                    <button class="btn btn-xs btn-soft btn-success" x-show="!site.easy" @click="addLocation(site)">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -66,7 +72,105 @@
                         </details>
                     </div>
                 </div>
-                <div class="card-body bg-base-200/50 flex flex-row">
+                <template x-if="site.easy">
+                    <div class="card-body bg-base-200/50 gap-4">
+                        <label class="input input-sm w-full max-w-2xl">
+                            <span class="label">DOMAIN NAME</span>
+                            <input type="text" placeholder="example.com www.example.com" x-model="site.serverName">
+                        </label>
+
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="toggle toggle-sm" x-model="site.easy.https"
+                                    @change="onChangeEasyHttps(site)">
+                                HTTPS
+                            </label>
+                            <label class="select select-sm w-72" x-show="site.easy.https">
+                                <span class="label">CERT</span>
+                                <select x-model="site.easy.certDomain">
+                                    <option value="">(select)</option>
+                                    <template x-for="cert in getIssuedCerts()" :key="cert.domain">
+                                        <option :value="cert.domain" :selected="cert.domain == site.easy.certDomain"
+                                            x-text="cert.domain + (cert.wildcard === true ? ' (wildcard)' : '')"></option>
+                                    </template>
+                                </select>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer" x-show="site.easy.https">
+                                <input type="checkbox" class="toggle toggle-sm" x-model="site.easy.redirectHttp">
+                                Redirect HTTP to HTTPS
+                            </label>
+                            <span class="text-xs text-base-content/60" x-show="!site.easy.https">
+                                To use HTTPS, issue a certificate first in Certifications - Management.
+                            </span>
+                        </div>
+
+                        <div class="space-y-2">
+                            <template x-for="route in site.easy.routes">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <label class="input input-sm w-56">
+                                        <span class="label">PATH</span>
+                                        <input type="text" placeholder="/" x-model="route.path">
+                                    </label>
+                                    <select class="select select-sm w-52" aria-label="Action" x-model="route.action">
+                                        <option value="proxy">Send to server group</option>
+                                        <option value="redirect">Redirect to address</option>
+                                    </select>
+                                    <select class="select select-sm w-64" aria-label="Server group"
+                                        x-show="route.action == 'proxy'" x-model="route.upstream">
+                                        <option value="">(select)</option>
+                                        <template x-for="upstream in main.nginx.upstream">
+                                            <option :value="upstream.upstreamName"
+                                                :selected="upstream.upstreamName == route.upstream"
+                                                x-text="upstream.upstreamName"></option>
+                                        </template>
+                                    </select>
+                                    <input type="text" class="input input-sm w-96" aria-label="Redirect address"
+                                        placeholder="https://new.example.com$request_uri"
+                                        x-show="route.action == 'redirect'" x-model="route.url">
+                                    <button class="btn btn-xs btn-soft btn-error" @click="deleteRoute(site, route)">
+                                        <p>Delete</p>
+                                    </button>
+                                </div>
+                            </template>
+                            <button class="btn btn-xs btn-outline btn-success" @click="addRoute(site)">
+                                <p>Add Path</p>
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" class="toggle toggle-sm" x-model="site.easy.websocket">
+                                WebSocket
+                            </label>
+                            <label class="input input-sm w-52">
+                                <span class="label">MAX UPLOAD</span>
+                                <input type="text" placeholder="10G" x-model="site.easy.maxBodySize">
+                            </label>
+                            <label class="input input-sm w-52">
+                                <span class="label">TIMEOUT (sec)</span>
+                                <input type="text" inputmode="numeric" x-model="site.easy.timeout">
+                            </label>
+                        </div>
+
+                        <details>
+                            <summary class="cursor-pointer">Additional nginx directives (optional)</summary>
+                            <textarea class="textarea w-full mt-2" rows="5" aria-label="Additional nginx directives"
+                                placeholder="add_header X-Frame-Options SAMEORIGIN always;"
+                                x-model="site.easy.extra"></textarea>
+                        </details>
+                        <details>
+                            <summary class="cursor-pointer">Show generated config</summary>
+                            <pre class="mt-2 p-4 bg-base-300 rounded-box overflow-x-auto" x-text="getEasyText(site)"></pre>
+                        </details>
+
+                        <ul class="text-error" x-show="getEasyErrors(site).length > 0">
+                            <template x-for="error in getEasyErrors(site)">
+                                <li x-text="'- ' + error"></li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+                <div class="card-body bg-base-200/50 flex flex-row" x-show="!site.easy">
                     <div class="w-1/2">
                         <label class="input">
                             <span class="label">DOMAIN NAME</span>

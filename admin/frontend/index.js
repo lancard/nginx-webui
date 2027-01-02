@@ -4,6 +4,7 @@ import sort from '@alpinejs/sort'
 import { themeChange } from 'theme-change'
 import { renderSVG } from 'uqr';
 import { ChartHandler } from './modules/chart-handler.js';
+import { createEasySite, createRoute, findCertDomain, generateEasySite, validateEasySite } from './modules/easy-site.js';
 
 const chartInstanceMap = {};
 
@@ -43,12 +44,6 @@ const defaultServerProtection = `
 # block by User-Agent
 # if ($http_user_agent ~* "(sqlmap|nikto|masscan)") { return 403; }
 `;
-
-const defaultServerDirective = `listen 443 ssl;
-listen [::]:443 ssl;
-ssl_certificate /data/cert/test.com/fullchain.pem;
-ssl_certificate_key /data/cert/test.com/privkey.pem;
-${defaultServerProtection}`;
 
 const defaultServerLocation = `# To enable Anubis, please remove the commented lines below.
 # auth_request            /.anubis;
@@ -403,6 +398,11 @@ class FrontendApp {
         if (!this.isValidUpstreamName(serviceName))
             return;
 
+        // easy mode sites follow the new name
+        this.main.nginx.site.flatMap(e => e.easy?.routes || []).forEach(route => {
+            if (route.upstream == upstream.upstreamName) route.upstream = serviceName;
+        });
+
         upstream.upstreamName = serviceName;
     }
 
@@ -453,30 +453,75 @@ class FrontendApp {
 
     // sites
     addSite() {
-        var siteName = prompt('enter site name', 'test_site_https');
-        if (!siteName || siteName == '') {
+        const domain = prompt('enter domain name', 'test.com')?.trim();
+        if (!domain) {
             alert('aborted');
             return;
         }
 
-        var answer = confirm("Is this an HTTPS site running on port 443?\n(If you select 'Yes', we will generate example code of reverse proxy)");
-
         this.main.nginx.site.push({
-            siteName: siteName,
-            serverName: 'test.com',
-            siteConfig: answer ? defaultServerDirective : 'listen 80;\nlisten [::]:80;\n' + defaultServerProtection,
-            locations: [{
-                address: '/',
-                config: answer ? defaultServerLocation : '# Moved Permanently\nreturn 301 https://$host$request_uri;\n'
-            }]
+            siteName: domain,
+            serverName: domain,
+            siteConfig: '',
+            locations: [],
+            easy: createEasySite(domain, this.main.nginx.upstream, this.getIssuedCerts())
         });
+    }
 
-        if (answer) {
-            alert("generated 443 port (SSL/HTTPS) default proxy site.\nif you need, change '(domain_name)' in server directive.");
+    getIssuedCerts() {
+        return this.main.nginx.cert.filter(e => e.modified);
+    }
+
+    switchToEasy(site) {
+        if (!confirm("Switch to easy mode?\n\nAll directives and locations written in '" + site.siteName + "' will be LOST, and you need to fill in the form again.\n(Before saving, you can get them back by reloading the page.)"))
+            return;
+
+        site.easy = createEasySite(site.serverName, this.main.nginx.upstream, this.getIssuedCerts());
+    }
+
+    switchToAdvanced(site) {
+        if (!confirm('Switch to advanced mode?\n\nThe generated config is kept, and you can edit it directly.\nGoing back to easy mode later will discard your edits.'))
+            return;
+
+        const generated = generateEasySite(site);
+        site.siteConfig = generated.siteConfig + defaultServerProtection;
+        site.locations = generated.locations;
+        delete site.easy;
+    }
+
+    onChangeEasyHttps(site) {
+        if (site.easy.https && !site.easy.certDomain)
+            site.easy.certDomain = findCertDomain(site.serverName, this.getIssuedCerts());
+    }
+
+    addRoute(site) {
+        site.easy.routes.push(createRoute('/api', this.main.nginx.upstream));
+    }
+
+    deleteRoute(site, route) {
+        site.easy.routes = site.easy.routes.filter(e => e != route);
+    }
+
+    getEasyErrors(site) {
+        return validateEasySite(site, this.main.nginx.upstream, this.getIssuedCerts());
+    }
+
+    getEasyText(site) {
+        const { siteConfig, locations } = generateEasySite(site);
+        return siteConfig + locations.map(e => `\nlocation ${e.address} {\n${e.config.replace(/^(?=.)/gm, '    ')}}\n`).join('');
+    }
+
+    // returns false if a form has an error
+    generateEasySites() {
+        const sites = this.main.nginx.site.filter(e => e.easy);
+        const errors = sites.flatMap(site => this.getEasyErrors(site).map(e => `[${site.siteName}] ${e}`));
+        if (errors.length > 0) {
+            alert('Domain/URL Handlers\n\n' + errors.join('\n'));
+            return false;
         }
-        else {
-            alert('generated 80 port redirect site.');
-        }
+
+        sites.forEach(site => Object.assign(site, generateEasySite(site)));
+        return true;
     }
 
     renameSite(site) {
@@ -619,6 +664,8 @@ class FrontendApp {
             alert('abort save.');
             return;
         }
+
+        if (!this.generateEasySites()) return;
 
         fetch('/api/saveConfig', {
             method: 'POST',

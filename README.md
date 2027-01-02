@@ -24,7 +24,7 @@
 
 ## Features
 
-- One-click reverse proxy setup
+- **Easy and advanced modes**: set up a domain with a simple form (HTTPS, paths, redirects, WebSocket), or switch to writing the NGINX directives yourself.
 - Automatic [Let's Encrypt](https://letsencrypt.org) certificate issuance & renewal (incl. DNS challenge)
 - Integrated WAF with Anubis: Protect your applications with intelligent request filtering and attack mitigation.
 - Anti-Crawling & Bot Protection: Block unwanted scrapers and abusive traffic with adaptive [Anubis](https://github.com/TecharoHQ/anubis) rules.

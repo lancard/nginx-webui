@@ -37,3 +37,7 @@
 - you can add users and turn on 2FA in 'Users / 2FA' menu (optional).
 - changing a password now logs out the other sessions of that user.
 - press 'Apply nginx config' once to write port 81 logs to admin_access.log and admin_error.log. if you changed the logrotate config, check that it covers '/var/log/nginx/*.log'.
+
+## 1.9.X to 1.10.X
+- pull image and recreate.
+- existing domain handlers stay in advanced mode. new ones start in easy mode.
