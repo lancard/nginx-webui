@@ -49,20 +49,6 @@
 - **IP Blocking**: block IPs or CIDR ranges in all sites from one page.
 - **Notifications**: certificate renewal results, certificates about to expire, upstream API calls and log rotation failures.
 
-## Screenshots
-
-- UI Overview
-  ![](./screenshot/screenshot1.png)
-  
-- Cert Management
-  ![](./screenshot/screenshot2.png)
-
-- Backend Server
-  ![](./screenshot/screenshot3.png)
-
-- Domain / URL
-  ![](./screenshot/screenshot4.png)
-
 ## Video Tutorials
 
 - **Install & Load-Balancer Setup**  
@@ -148,7 +134,7 @@ password: (get it from docker-compose logs)
 
 6. Setup Config
 
-Refer Screenshot 4
+Add your backend servers in 'Backend(Origin) Servers' and your domains in 'Domain/URL Handlers'. Then press the buttons in order: save, test, apply.
 
 7. <a id="api-for-cicd"></a>Use API for CI/CD
 
