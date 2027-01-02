@@ -224,20 +224,15 @@ class FrontendApp {
             return;
         }
 
-        password_modal.close();
+        this.postUserAction('changePassword', { password: this.uiComponent.main.changePassword.password })
+            .then(success => {
+                if (!success) return;
 
-        fetch('/api/changePassword', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ password: this.uiComponent.main.changePassword.password })
-        })
-            .then(this.parseJson)
-            .then(ret => {
+                password_modal.close();
                 this.uiComponent.main.changePassword.password = '';
                 this.uiComponent.main.changePassword.passwordConfirm = '';
-                alert(ret.errorMessage || 'changed.');
-            })
-            .catch(this.showError);
+                alert('changed.');
+            });
     }
 
     // users

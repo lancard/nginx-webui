@@ -7,6 +7,10 @@ import * as writeFileAtomic from 'write-file-atomic';
 
 const usernameRegex = /^[A-Za-z0-9_.@-]{1,64}$/;
 
+const minPasswordLength = 10;
+const maxPasswordBytes = 72; // bcrypt ignores the rest
+const weakWords = ['password', 'qwerty', '1q2w3e', '12345', 'admin'];
+
 // methods returning text return an error message, or '' on success
 class LoginHandler {
     constructor(options = {}) {
@@ -30,6 +34,20 @@ class LoginHandler {
     // own properties only, so that names like '__proto__' or 'toString' are never a user
     findUser(userList, user) {
         return Object.hasOwn(userList, user) ? userList[user] : null;
+    }
+
+    checkPasswordRule(user, password) {
+        const text = String(password ?? '');
+        const lower = text.toLowerCase();
+
+        if (text.length < minPasswordLength) return `password is too short. (at least ${minPasswordLength} characters)`;
+        if (Buffer.byteLength(text) > maxPasswordBytes) return `password is too long. (max ${maxPasswordBytes} bytes)`;
+        if (!/\p{L}/u.test(text) || !/[^\p{L}\s]/u.test(text)) return 'password needs both letters and numbers (or symbols).';
+        if (new Set(lower).size < 5) return 'password repeats the same characters too much.';
+        if (user.length >= 3 && lower.includes(user.toLowerCase())) return 'password must not contain the username.';
+
+        const weakWord = weakWords.find(e => lower.includes(e));
+        return weakWord ? `password is too easy to guess. (contains '${weakWord}')` : '';
     }
 
     setPassword(userInfo, password) {
@@ -97,10 +115,12 @@ class LoginHandler {
         if (!usernameRegex.test(user) || user in {}) {
             return 'invalid username. (allowed: A-Z a-z 0-9 _ . @ -, max 64 characters)';
         }
-        if (!password) return 'no password.';
 
         const userList = this.loadPassword();
         if (this.findUser(userList, user)) return 'user already exists.';
+
+        const ruleError = this.checkPasswordRule(user, password);
+        if (ruleError) return ruleError;
 
         userList[user] = {};
         this.setPassword(userList[user], password);
@@ -120,7 +140,10 @@ class LoginHandler {
     changePassword(user, password) {
         const userList = this.loadPassword();
         const userInfo = this.findUser(userList, user);
-        if (!userInfo || !password) return 'no user or no password.';
+        if (!userInfo) return 'no such user.';
+
+        const ruleError = this.checkPasswordRule(user, password);
+        if (ruleError) return ruleError;
 
         this.setPassword(userInfo, password);
         this.savePassword(userList);

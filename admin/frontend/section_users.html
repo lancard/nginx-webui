@@ -72,6 +72,8 @@
                 autocomplete="new-password" class="input input-bordered w-full" required />
             <input type="password" x-model="uiComponent.main.userForm.passwordConfirm" placeholder="Confirm Password"
                 autocomplete="new-password" class="input input-bordered w-full" required />
+            <p class="text-xs text-base-content/60">At least 10 characters with both letters and numbers (or symbols).
+                Easy words and the username are not allowed.</p>
 
             <div class="modal-action justify-end">
                 <button type="button" class="btn btn-outline" @click="user_modal.close()">Cancel</button>

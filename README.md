@@ -174,6 +174,8 @@ npm run password
 
 This resets only the 'administrator' user. Other users can be reset in the 'Users / 2FA' menu.
 
+New passwords need at least 10 characters with both letters and numbers (or symbols). Easy words (password, qwerty, 12345, etc) and the username are not allowed. Existing passwords keep working.
+
 ## Two-factor authentication (2FA)
 
 Each user can turn it on in the 'Users / 2FA' menu. If you lose your phone, another user can turn it off there. To turn it off for 'administrator' without logging in:
