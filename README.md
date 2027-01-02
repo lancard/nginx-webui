@@ -7,9 +7,19 @@
 [![GHCR](https://img.shields.io/badge/ghcr.io-lancard%2Fnginx--webui-blue?logo=github)](https://github.com/lancard/nginx-webui/pkgs/container/nginx-webui)
 
 > **Manage NGINX like a pro, without touching the terminal.**  
-> Simple, Safe, Lightweight and Production-ready NGINX management UI with Anubis / Let's Encrypt integration.
+> Web UI for NGINX with full config control, Let's Encrypt, Anubis bot protection and a drain API for zero-downtime deployments.
 
 ![](./screenshot/nginx-webui-character.png)
+
+![Demo: dashboard, draining a backend server, domain handlers, blocked IPs, certificates and 2FA](./screenshot/demo.gif)
+
+## Why NGINX WebUI?
+
+- **Deploy without dropping connections.** Drain a backend server with one API call, wait until its connection count reaches 0, then replace it. Works with Jenkins, GitHub Actions or a plain `curl` ([example](#api-for-cicd)).
+- **It is still your NGINX.** Write any directive you need, preview the generated `nginx.conf`, and test it. A config that fails the test is never applied.
+- **Bot and abuse protection included.** [Anubis](https://github.com/TecharoHQ/anubis) against AI crawlers and scrapers, an IP block list, and ready-to-use rate limit examples.
+- **See where connections go.** The dashboard shows live connections per backend server, so you know when a server is really idle.
+- **One container.** NGINX, certificates, log rotation and the admin UI run together. No external database.
 
 
 ## Features
@@ -140,7 +150,7 @@ password: (get it from docker-compose logs)
 
 Refer Screenshot 4
 
-7. Use API for CI/CD
+7. <a id="api-for-cicd"></a>Use API for CI/CD
 
 ```
 curl --insecure -H "Authorization: Bearer ${token}" "https://localhost:81/api/upstream/${upstream-name}/${backend-address}/enable"

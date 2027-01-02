@@ -13,7 +13,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write # to create a release
   packages: write
 
 jobs:
@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # release notes need the history and tags
 
       - name: Check for non-ASCII characters (excluding emoji)
         run: |
@@ -78,3 +80,27 @@ jobs:
             ghcr.io/lancard/nginx-webui:${{ env.TAG }}
             ${{ inputs.push_dockerhub && 'lancard/nginx-webui:latest' || '' }}
             ${{ inputs.push_dockerhub && format('lancard/nginx-webui:{0}', env.TAG) || '' }}
+
+      # also creates the tag. skipped if this version was already released
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$TAG" > /dev/null 2>&1; then
+            echo "v$TAG is already released."
+            exit 0
+          fi
+
+          PREVIOUS=$(git describe --tags --abbrev=0 --match 'v*' 2> /dev/null || true)
+          {
+            echo "## Changes"
+            git log -n 30 --no-merges --pretty='- %s' ${PREVIOUS:+"$PREVIOUS..HEAD"} \
+              | grep -vE '^- (Bump version|module version up)' || true
+            echo
+            echo "## Docker image"
+            echo "\`ghcr.io/lancard/nginx-webui:$TAG\`"
+            echo
+            echo "See [MIGRATION.md](https://github.com/lancard/nginx-webui/blob/v$TAG/MIGRATION.md) before upgrading."
+          } > "$RUNNER_TEMP/notes.md"
+
+          gh release create "v$TAG" --target "$GITHUB_SHA" --title "v$TAG" --notes-file "$RUNNER_TEMP/notes.md"
