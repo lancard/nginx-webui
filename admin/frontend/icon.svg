@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>NGINX WebUI</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12394a"/>
+      <stop offset="1" stop-color="#081620"/>
+    </linearGradient>
+    <linearGradient id="up" gradientUnits="userSpaceOnUse" x1="130" y1="0" x2="380" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="mid" gradientUnits="userSpaceOnUse" x1="130" y1="0" x2="380" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <linearGradient id="down" gradientUnits="userSpaceOnUse" x1="130" y1="0" x2="380" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
+  <!-- one client, three backend servers -->
+  <g fill="none" stroke-width="34" stroke-linecap="round">
+    <path d="M132 256C256 256 236 140 352 140" stroke="url(#up)"/>
+    <path d="M132 256C256 256 236 372 352 372" stroke="url(#down)"/>
+    <path d="M132 256H352" stroke="url(#mid)"/>
+  </g>
+  <rect x="332" y="102" width="96" height="76" rx="22" fill="#4ade80"/>
+  <rect x="332" y="218" width="96" height="76" rx="22" fill="#2dd4bf"/>
+  <rect x="332" y="334" width="96" height="76" rx="22" fill="#38bdf8"/>
+  <circle cx="132" cy="256" r="50" fill="#ffffff"/>
+</svg>
