@@ -35,6 +35,7 @@
 - **Dark Mode & Themes**: Modern UI with theme switching support.
 - **Backend Health Check**: Ping and verify backend server availability.
 - Nginx access / error log display.
+- **IP Blocking**: block IPs or CIDR ranges in all sites from one page.
 - **Notifications**: certificate renewal results, certificates about to expire, upstream API calls and log rotation failures.
 
 ## Screenshots

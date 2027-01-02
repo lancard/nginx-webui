@@ -379,6 +379,12 @@ class Server {
                 return;
             }
 
+            const invalidBlockedIps = nginxHandler.findInvalidBlockedIps(JSON.parse(req.body.config));
+            if (invalidBlockedIps.length > 0) {
+                res.json({ success: false, message: "Invalid blocked IP (allowed: IPv4/IPv6 address or CIDR, except /0): " + invalidBlockedIps.map(e => e || '(empty)').join(", ") });
+                return;
+            }
+
             // the upstream API or another browser may have changed the config after this page was loaded
             if (req.body.force != 'true' && req.body.version !== nginxHandler.getConfigVersion()) {
                 res.json({ success: false, conflict: true, message: "config was changed elsewhere" });

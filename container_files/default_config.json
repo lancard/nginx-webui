@@ -30,7 +30,8 @@
                         ]
                 }
         ],
-        "common": "# http section setting\nclient_max_body_size 10G;\nresolver 127.0.0.11 valid=1s;\n\n# proxy_cache_path /var/cache/nginx keys_zone=nginxcache:10m max_size=10g min_free=1g use_temp_path=off;\n# limit_req_zone $binary_remote_addr zone=req_per_ip:20m rate=100r/s;\n# limit_conn_zone $binary_remote_addr zone=conn_per_ip:20m;\n",
+        "blockedIps": [],
+        "common": "# http section setting\nclient_max_body_size 10G;\nresolver 127.0.0.11 valid=1s;\n\n# slow connection (Slowloris) protection\nclient_header_timeout 15s;\nclient_body_timeout 15s; # max gap between two reads, not total upload time\n\n# return 429 instead of 503 when a limit is exceeded\nlimit_req_status 429;\nlimit_conn_status 429;\n\n# real client IP (only when behind a proxy / LB / CDN)\n# Trust your proxy addresses only. Never use 0.0.0.0/0.\n# set_real_ip_from 10.0.0.10;\n# real_ip_header X-Forwarded-For;\n# real_ip_recursive on;\n\n# rate limit zones (behind a proxy, set the real client IP first)\n# limit_req_zone $binary_remote_addr zone=req_per_ip:20m rate=20r/s;\n# limit_req_zone $binary_remote_addr zone=login_per_ip:10m rate=30r/m;\n# limit_conn_zone $binary_remote_addr zone=conn_per_ip:20m;\n\n# cache\n# proxy_cache_path /var/cache/nginx keys_zone=nginxcache:10m max_size=10g min_free=1g use_temp_path=off;\n",
         "site": [
                 {
                         "siteName": "test_site",

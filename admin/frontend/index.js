@@ -34,13 +34,20 @@ const chartGroups = [
 
 const emptyConnectionSummary = () => ({ inbound: { total: null, admin: null, service: null }, upstreams: [] });
 
+const defaultServerProtection = `
+# Enable the zones in HTTP Directive first.
+# limit_req zone=req_per_ip burst=100 nodelay;
+# limit_conn conn_per_ip 100;
+
+# block by User-Agent
+# if ($http_user_agent ~* "(sqlmap|nikto|masscan)") { return 403; }
+`;
+
 const defaultServerDirective = `listen 443 ssl;
 listen [::]:443 ssl;
 ssl_certificate /data/cert/test.com/fullchain.pem;
 ssl_certificate_key /data/cert/test.com/privkey.pem;
-# limit_req zone=req_per_ip burst=1000 nodelay;
-# limit_conn conn_per_ip 1000;
-`;
+${defaultServerProtection}`;
 
 const defaultServerLocation = `# To enable Anubis, please remove the commented lines below.
 # auth_request            /.anubis;
@@ -110,6 +117,7 @@ class FrontendApp {
             anubisConfig: '',
             nginx: {
                 common: '',
+                blockedIps: [],
                 cert: [],
                 upstream: [],
                 site: []
@@ -346,6 +354,15 @@ class FrontendApp {
         upstream.nodes = upstream.nodes.filter(e => e != backendServer);
     }
 
+    // blocked ips
+    addBlockedIp() {
+        this.main.nginx.blockedIps.push({ address: '', memo: '' });
+    }
+
+    deleteBlockedIp(item) {
+        this.main.nginx.blockedIps = this.main.nginx.blockedIps.filter(e => e != item);
+    }
+
     // sites
     addSite() {
         var siteName = prompt('enter site name', 'test_site_https');
@@ -359,7 +376,7 @@ class FrontendApp {
         this.main.nginx.site.push({
             siteName: siteName,
             serverName: 'test.com',
-            siteConfig: answer ? defaultServerDirective : 'listen 80;\nlisten [::]:80;\n',
+            siteConfig: answer ? defaultServerDirective : 'listen 80;\nlisten [::]:80;\n' + defaultServerProtection,
             locations: [{
                 address: '/',
                 config: answer ? defaultServerLocation : '# Moved Permanently\nreturn 301 https://$host$request_uri;\n'
@@ -944,6 +961,7 @@ class FrontendApp {
                 this.loadAnubisConfig();
 
                 this.loadConfig().then((config) => {
+                    config.blockedIps ??= []; // config saved by an older version
                     this.main.nginx = config;
                     this.updateStatus();
                     setInterval(() => this.updateStatus(), 5000);

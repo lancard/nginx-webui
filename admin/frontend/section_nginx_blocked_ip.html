@@ -1,0 +1,50 @@
+<h1>
+    Blocked IPs
+    <span class="desc-text">return 403 to these addresses in every Domain/URL handler</span>
+</h1>
+
+<div class="text-end my-2">
+    <button class="btn btn-xs btn-outline btn-success" @click="addBlockedIp()">
+        <p>Add Blocked IP</p>
+    </button>
+</div>
+
+<table class="table table-xs not-prose border border-base-content/5">
+    <thead class="bg-base-200 text-base-content text-xs">
+        <tr>
+            <th>IP / CIDR</th>
+            <th>MEMO</th>
+            <th class="w-24">DELETE</th>
+        </tr>
+    </thead>
+    <tbody>
+        <template x-for="item in main.nginx.blockedIps">
+            <tr>
+                <td>
+                    <input type="text" class="input input-xs w-full" aria-label="IP or CIDR"
+                        placeholder="203.0.113.5 or 198.51.100.0/24" x-model="item.address">
+                </td>
+                <td>
+                    <input type="text" class="input input-xs w-full" aria-label="Memo" x-model="item.memo">
+                </td>
+                <td>
+                    <button class="btn btn-xs btn-soft btn-error" @click="deleteBlockedIp(item)">
+                        <p>Delete</p>
+                    </button>
+                </td>
+            </tr>
+        </template>
+        <tr x-show="!main.nginx.blockedIps?.length">
+            <td colspan="3" class="text-center">No blocked IPs</td>
+        </tr>
+    </tbody>
+</table>
+
+<div class="alert alert-soft alert-info mt-4">
+    <ul class="text-base-content">
+        <li>Save, then press 'Apply nginx config' to take effect.</li>
+        <li>IPv4/IPv6 address or CIDR. The admin tool (port 81) is never blocked.</li>
+        <li>Behind a proxy / LB / CDN, set 'set_real_ip_from' and 'real_ip_header' in HTTP Directive first.
+            Otherwise nginx sees only the proxy address.</li>
+    </ul>
+</div>

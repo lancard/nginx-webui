@@ -26,3 +26,8 @@
 - press 'Apply nginx config' once.
 - certs are now renewed every month. wildcard certs are not renewed automatically: renew them by DNS (wildcard) in cert menu.
 - upstream names allow only A-Z a-z 0-9 _ . - (max 64 characters).
+- optional: new installs have slow connection timeouts and 429 limit status by default. existing installs keep their own config: to use them, add these to HTTP Directive.
+  - client_header_timeout 15s;
+  - client_body_timeout 15s;
+  - limit_req_status 429;
+  - limit_conn_status 429;

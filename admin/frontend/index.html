@@ -185,6 +185,18 @@
                         </li>
                         <li>
                             <a
+                                @click="uiComponent.main.selectedMenu='nginx_blocked_ip'; uiComponent.main.showNginxButtonGroup=true;">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" class="size-4">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="m4.9 4.9 14.2 14.2" />
+                                </svg>
+                                <p>Blocked IPs</p>
+                            </a>
+                        </li>
+                        <li>
+                            <a
                                 @click="uiComponent.main.selectedMenu='nginx_preview'; uiComponent.main.showNginxButtonGroup=false;">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
                                     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -431,6 +443,7 @@
             <div data-section-name="nginx_common" x-show="uiComponent.main.selectedMenu == 'nginx_common'"></div>
             <div data-section-name="nginx_upstream" x-show="uiComponent.main.selectedMenu == 'nginx_upstream'"></div>
             <div data-section-name="nginx_server" x-show="uiComponent.main.selectedMenu == 'nginx_server'"></div>
+            <div data-section-name="nginx_blocked_ip" x-show="uiComponent.main.selectedMenu == 'nginx_blocked_ip'"></div>
             <div data-section-name="nginx_preview" x-show="uiComponent.main.selectedMenu == 'nginx_preview'"></div>
             <div data-section-name="nginx_log" x-show="uiComponent.main.selectedMenu == 'nginx_log'"></div>
 

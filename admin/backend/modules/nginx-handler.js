@@ -43,6 +43,17 @@ class NginxHandler {
             .filter(name => typeof name !== 'string' || !upstreamNameRegex.test(name));
     }
 
+    // entries: { address: IP or CIDR, memo: free text (never written to nginx.conf) }
+    getBlockedAddresses(config) {
+        return [...new Set((config.blockedIps || []).map(e => String(e.address ?? '').trim()))];
+    }
+
+    // zone ids (%eth0) are not supported by nginx, and /0 would block everyone
+    findInvalidBlockedIps(config) {
+        return this.getBlockedAddresses(config)
+            .filter(e => !(validator.isIP(e) || validator.isIPRange(e)) || e.includes('%') || e.endsWith('/0'));
+    }
+
     // derived from the address so it survives reordering and backend IP changes
     getRouteId(address) {
         // expose the real address only when requested (nginx rejects route longer than 32)
@@ -62,6 +73,15 @@ class NginxHandler {
 
         nginxConfig += `\n\n\n`;
 
+        // geo + if instead of http-level deny: deny is not inherited by blocks having their own
+        // allow/deny, and it would also block the admin tool
+        const blockedAddresses = this.getBlockedAddresses(config);
+        if (blockedAddresses.length > 0) {
+            nginxConfig += `geo $blocked_ip {\n  default 0;\n`;
+            blockedAddresses.forEach(e => { nginxConfig += `  ${e} 1;\n`; });
+            nginxConfig += `}\n\n`;
+        }
+
         config.upstream.forEach(e => {
             nginxConfig += `upstream ${e.upstreamName} {\n`;
 
@@ -80,7 +100,7 @@ class NginxHandler {
         nginxConfig += `\n\n\n`;
 
         config.site.forEach(e => {
-            nginxConfig += `# ${e.siteName}\n            server { \n                ${e.serverName && e.serverName != "" ? "server_name " + e.serverName + ";" : ""}\n                ${e.siteConfig}\n                \n            `;
+            nginxConfig += `# ${e.siteName}\n            server { \n                ${e.serverName && e.serverName != "" ? "server_name " + e.serverName + ";" : ""}\n                ${blockedAddresses.length > 0 ? "if ($blocked_ip) { return 403; }" : ""}\n                ${e.siteConfig}\n                \n            `;
 
             let isFoundAcmeChallenge = false;
 
