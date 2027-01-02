@@ -18,13 +18,19 @@ class ConnectionHandler {
         return list;
     }
 
-    // throws if the backend IP is unknown, because unknown is not zero
-    async resolveBackend(address) {
+    // host, host:port, [ipv6] or [ipv6]:port (nginx uses port 80 if omitted)
+    parseAddress(address) {
         const match = /^(?:\[([^\]]+)\]|([^:\/\s]+))(?::(\d+))?$/.exec(address);
         if (!match) throw new Error('unsupported address: ' + address);
 
-        const ips = await dns.promises.lookup(match[1] || match[2], { all: true });
-        return { ips: ips.map(e => e.address), port: match[3] || '80' };
+        return { host: match[1] || match[2], port: match[3] || '80' };
+    }
+
+    // throws if the backend IP is unknown, because unknown is not zero
+    async resolveBackend(address) {
+        const { host, port } = this.parseAddress(address);
+        const ips = await dns.promises.lookup(host, { all: true });
+        return { ips: ips.map(e => e.address), port };
     }
 
     isConnectedTo(connection, { ips, port }) {

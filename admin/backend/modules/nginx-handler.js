@@ -64,7 +64,8 @@ class NginxHandler {
     }
 
     hasListen80(configText) {
-        const regex = /^\s*listen\s+80(?:\s|;|$)/m;
+        // listen 80, [::]:80, *:80 or 1.2.3.4:80
+        const regex = /^\s*listen\s+(?:\S+:)?80(?:\s|;|$)/m;
         return regex.test(configText);
     }
 
@@ -105,7 +106,8 @@ class NginxHandler {
             let isFoundAcmeChallenge = false;
 
             e.locations.forEach(ee => {
-                if (ee.address == "/.well-known/acme-challenge" || ee.address == "/.well-known/acme-challenge/")
+                // nginx treats '/path' and '^~ /path' as duplicates
+                if (/^\s*(?:\^~\s*)?\/\.well-known\/acme-challenge\/?\s*$/.test(ee.address))
                     isFoundAcmeChallenge = true;
 
                 nginxConfig += `  location ${ee.address} { \n ${ee.config} \n }\n`;

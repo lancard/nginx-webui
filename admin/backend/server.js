@@ -1,7 +1,6 @@
 import fs from 'fs';
 import dayjs from 'dayjs';
 import si from 'systeminformation';
-import validator from 'validator';
 import isPortReachable from 'is-port-reachable';
 import * as writeFileAtomic from 'write-file-atomic';
 
@@ -414,15 +413,15 @@ class Server {
         });
 
         app.post('/api/checkServerStatus', (req, res) => {
-            const host = req.body.host;
-            const port = req.body.port;
-
-            if (!validator.isFQDN(host, { require_tld: false }) || !validator.isNumeric(port)) {
-                res.json({ success: false, message: "Invalid host or port" });
+            let backend;
+            try {
+                backend = connectionHandler.parseAddress(req.body.address);
+            } catch (e) {
+                res.json({ success: false, message: e.message });
                 return;
             }
 
-            isPortReachable(port, { host: host })
+            isPortReachable(backend.port, { host: backend.host })
                 .then(reachable => {
                     if (reachable) res.json({ success: true, message: "connected" });
                     else res.json({ success: false, message: "failed" });

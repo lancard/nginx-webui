@@ -324,7 +324,7 @@ class FrontendApp {
         fetch('/api/checkServerStatus', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ host: backendServer.split(":")[0], port: backendServer.split(":")[1] })
+            body: new URLSearchParams({ address: backendServer })
         })
             .then(res => res.json())
             .then(ret => {
