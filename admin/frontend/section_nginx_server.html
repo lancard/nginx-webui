@@ -103,10 +103,10 @@
                                         To use HTTPS, issue a certificate first in Certifications - Management.
                                     </span>
                                 </div>
-                                <label class="flex items-center gap-2 cursor-pointer" x-show="site.easy.https">
-                                    <input type="checkbox" class="toggle toggle-sm" x-model="site.easy.redirectHttp">
-                                    Redirect HTTP to HTTPS
-                                </label>
+                                <p class="text-xs text-base-content/60" x-show="site.easy.https">
+                                    Port 443 only. To redirect HTTP visitors, add another handler for the same domain with
+                                    HTTPS off, and redirect its location to https://$host$request_uri
+                                </p>
                                 <label class="input input-sm w-56">
                                     <span class="label">MAX UPLOAD</span>
                                     <input type="text" placeholder="10G" x-model="site.easy.maxBodySize">
@@ -204,7 +204,7 @@
                                                             </template>
                                                         </select>
                                                         <input type="text" class="input input-sm w-full max-w-md" aria-label="Redirect address"
-                                                            placeholder="https://new.example.com$request_uri"
+                                                            placeholder="https://$host$request_uri"
                                                             x-show="isRedirect(item.easy.action)" x-model="item.easy.url">
                                                     </div>
                                                     <p class="text-xs text-base-content/60" x-show="isRedirect(item.easy.action)">

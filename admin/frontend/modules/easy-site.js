@@ -20,7 +20,7 @@ export function findCertDomain(serverName, certs) {
 // server part --------------------------------------------------------
 export function createServer(serverName, certs) {
     const certDomain = findCertDomain(serverName, certs);
-    return { https: !!certDomain, certDomain, redirectHttp: true, maxBodySize: '10G', extra: '' };
+    return { https: !!certDomain, certDomain, maxBodySize: '10G', extra: '' };
 }
 
 // returns error messages
@@ -33,22 +33,12 @@ export function validateServer({ serverName, easy }, certs) {
 }
 
 export function generateServer(easy) {
-    const lines = ['listen 80;', 'listen [::]:80;'];
-
-    if (easy.https) {
-        lines.push('listen 443 ssl;', 'listen [::]:443 ssl;',
+    // one port per handler, so that a separate HTTP handler of the same domain can redirect to HTTPS
+    const lines = easy.https
+        ? ['listen 443 ssl;', 'listen [::]:443 ssl;',
             `ssl_certificate /data/cert/${easy.certDomain}/fullchain.pem;`,
-            `ssl_certificate_key /data/cert/${easy.certDomain}/privkey.pem;`);
-    }
-
-    if (easy.https && easy.redirectHttp) {
-        lines.push('',
-            '# redirect HTTP to HTTPS, except for certificate issuance',
-            'set $webui_redirect "";',
-            'if ($scheme = http) { set $webui_redirect "1"; }',
-            'if ($uri ~ "^/[.]well-known/acme-challenge") { set $webui_redirect ""; }',
-            'if ($webui_redirect) { return 301 https://$host$request_uri; }');
-    }
+            `ssl_certificate_key /data/cert/${easy.certDomain}/privkey.pem;`]
+        : ['listen 80;', 'listen [::]:80;'];
 
     lines.push('', `client_max_body_size ${easy.maxBodySize};`);
     return finish(lines, easy.extra);
