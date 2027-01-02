@@ -206,7 +206,8 @@ class FrontendApp {
                     if (saveUser) localStorage.setItem('savedUser', user);
                     else localStorage.removeItem('savedUser');
 
-                    location.href = './index.html';
+                    // keep the login page out of the browser history
+                    location.replace('./index.html');
                     return;
                 }
 
@@ -979,12 +980,7 @@ class FrontendApp {
         (this.uiComponent.login.user ? login_password : login_user).focus();
 
         fetch('/api/checkLogin', { method: 'POST' })
-            .then(res => res.text())
-            .then(ret => {
-                if ("" + ret == "true") {
-                    location.href = './index.html';
-                }
-            })
+            .then(res => { if (res.ok) location.replace('./index.html'); })
             .catch(err => console.error(err));
     }
 

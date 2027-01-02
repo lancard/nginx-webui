@@ -172,7 +172,7 @@ class Server {
         app.use('/static', express.static('../frontend'));
 
         app.use((req, res, next) => {
-            if (req.path.startsWith('/static') || req.path.startsWith('/api/upstream/') || req.path === '/' || req.path === '/favicon.ico' || req.path === '/api/login' || req.path === '/api/checkLogin' || req.path === '/api/logout') {
+            if (req.path.startsWith('/static') || req.path.startsWith('/api/upstream/') || req.path === '/' || req.path === '/favicon.ico' || req.path === '/api/login' || req.path === '/api/logout') {
                 return next();
             }
 
@@ -222,14 +222,9 @@ class Server {
             res.json({ success: true });
         });
 
+        // 401 if not logged in
         app.post('/api/checkLogin', (req, res) => {
-            if (!req.loginInfo) {
-                res.json({ success: false });
-                return;
-            }
-
             res.json({ success: true });
-            return;
         });
 
         app.post('/api/logout', (req, res) => {
