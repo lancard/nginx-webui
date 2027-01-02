@@ -4,7 +4,7 @@ import sort from '@alpinejs/sort'
 import { themeChange } from 'theme-change'
 import { renderSVG } from 'uqr';
 import { ChartHandler } from './modules/chart-handler.js';
-import { createEasySite, createRoute, findCertDomain, generateEasySite, validateEasySite } from './modules/easy-site.js';
+import { createEasySite, createRoute, findCertDomain, generateEasySite, isRedirect, validateEasySite } from './modules/easy-site.js';
 
 const chartInstanceMap = {};
 
@@ -492,6 +492,10 @@ class FrontendApp {
     onChangeEasyHttps(site) {
         if (site.easy.https && !site.easy.certDomain)
             site.easy.certDomain = findCertDomain(site.serverName, this.getIssuedCerts());
+    }
+
+    isRedirect(action) {
+        return isRedirect(action);
     }
 
     addRoute(site) {

@@ -111,9 +111,10 @@
                                         <span class="label">PATH</span>
                                         <input type="text" placeholder="/" x-model="route.path">
                                     </label>
-                                    <select class="select select-sm w-52" aria-label="Action" x-model="route.action">
+                                    <select class="select select-sm w-60" aria-label="Action" x-model="route.action">
                                         <option value="proxy">Send to server group</option>
-                                        <option value="redirect">Redirect to address</option>
+                                        <option value="redirect">Redirect - permanent (301)</option>
+                                        <option value="redirect_temp">Redirect - temporary (302)</option>
                                     </select>
                                     <select class="select select-sm w-64" aria-label="Server group"
                                         x-show="route.action == 'proxy'" x-model="route.upstream">
@@ -126,7 +127,7 @@
                                     </select>
                                     <input type="text" class="input input-sm w-96" aria-label="Redirect address"
                                         placeholder="https://new.example.com$request_uri"
-                                        x-show="route.action == 'redirect'" x-model="route.url">
+                                        x-show="isRedirect(route.action)" x-model="route.url">
                                     <button class="btn btn-xs btn-soft btn-error" @click="deleteRoute(site, route)">
                                         <p>Delete</p>
                                     </button>
@@ -135,6 +136,11 @@
                             <button class="btn btn-xs btn-outline btn-success" @click="addRoute(site)">
                                 <p>Add Path</p>
                             </button>
+                            <p class="text-xs text-base-content/60"
+                                x-show="site.easy.routes.some(e => isRedirect(e.action))">
+                                Browsers remember a permanent redirect, so use a temporary one if the address may change.
+                                Add $request_uri to keep the original path.
+                            </p>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-x-6 gap-y-2">

@@ -2,6 +2,13 @@
 // The form values are kept in 'site.easy', and the nginx text is generated into the same fields
 // that advanced mode uses (siteConfig, locations), so the backend does not need to know about it.
 
+// action: HTTP status
+const redirects = { redirect: 301, redirect_temp: 302 };
+
+export function isRedirect(action) {
+    return action in redirects;
+}
+
 export function createEasySite(serverName, upstreams, certs) {
     const certDomain = findCertDomain(serverName, certs);
 
@@ -44,7 +51,7 @@ export function validateEasySite({ serverName, easy }, upstreams, certs) {
         if (!/^\/[^\s;{}"']*$/.test(path)) errors.push(`path '${path}' must start with '/' and have no spaces.`);
         if (paths.indexOf(path) != index) errors.push(`path '${path}' is duplicated.`);
         if (action == 'proxy' && !upstreams.some(e => e.upstreamName == upstream)) errors.push(`select a server group for '${path}'.`);
-        if (action == 'redirect' && !/^(https?:\/\/[^\s;{}"']+|\/[^\s;{}"']*)$/.test(url)) errors.push(`redirect address for '${path}' must start with http://, https:// or '/'.`);
+        if (isRedirect(action) && !/^(https?:\/\/[^\s;{}"']+|\/[^\s;{}"']*)$/.test(url)) errors.push(`redirect address for '${path}' must start with http://, https:// or '/'.`);
     });
 
     return errors;
@@ -75,7 +82,7 @@ export function generateEasySite({ easy }) {
 }
 
 function generateLocation({ action, upstream, url }, easy) {
-    if (action == 'redirect') return `return 301 ${url};\n`;
+    if (isRedirect(action)) return `return ${redirects[action]} ${url};\n`;
 
     const lines = [];
 
