@@ -86,6 +86,11 @@ class NginxHandler {
             nginxConfig += `}\n\n`;
         }
 
+        // used by easy mode locations (admin/frontend/modules/easy-site.js)
+        if (JSON.stringify(config.site).includes('$webui_connection_upgrade')) {
+            nginxConfig += `map $http_upgrade $webui_connection_upgrade {\n  default upgrade;\n  '' '';\n}\n\n`;
+        }
+
         config.upstream.forEach(e => {
             nginxConfig += `upstream ${e.upstreamName} {\n`;
 

@@ -4,7 +4,7 @@ import sort from '@alpinejs/sort'
 import { themeChange } from 'theme-change'
 import { renderSVG } from 'uqr';
 import { ChartHandler } from './modules/chart-handler.js';
-import { createEasySite, createRoute, findCertDomain, generateEasySite, isRedirect, validateEasySite } from './modules/easy-site.js';
+import * as easySite from './modules/easy-site.js';
 
 const chartInstanceMap = {};
 
@@ -45,28 +45,10 @@ const defaultServerProtection = `
 # if ($http_user_agent ~* "(sqlmap|nikto|masscan)") { return 403; }
 `;
 
-const defaultServerLocation = `# To enable Anubis, please remove the commented lines below.
+const locationExamples = `
+# To enable Anubis, please remove the commented lines below.
 # auth_request            /.anubis;
 # error_page              401 = @anubis;
-
-set $backend            http://test_backend_server_group;
-proxy_pass              $backend;
-
-proxy_set_header        Host $host:$server_port;
-proxy_set_header        X-Real-IP $remote_addr;
-proxy_set_header        X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header        X-Forwarded-Proto $scheme;
-
-# Required for new HTTP-based CLI
-proxy_http_version 1.1;
-proxy_request_buffering off;
-proxy_buffering off; # Required for HTTP-based CLI to work over SSL
-
-# timeout
-proxy_connect_timeout 5s;
-proxy_send_timeout 900s;
-proxy_read_timeout 900s;
-send_timeout 900s;
 
 # serve static file
 # root /usr/share/nginx/html;
@@ -398,9 +380,9 @@ class FrontendApp {
         if (!this.isValidUpstreamName(serviceName))
             return;
 
-        // easy mode sites follow the new name
-        this.main.nginx.site.flatMap(e => e.easy?.routes || []).forEach(route => {
-            if (route.upstream == upstream.upstreamName) route.upstream = serviceName;
+        // easy mode locations follow the new name
+        this.main.nginx.site.flatMap(e => e.locations).forEach(({ easy }) => {
+            if (easy?.upstream == upstream.upstreamName) easy.upstream = serviceName;
         });
 
         upstream.upstreamName = serviceName;
@@ -463,69 +445,87 @@ class FrontendApp {
             siteName: domain,
             serverName: domain,
             siteConfig: '',
-            locations: [],
-            easy: createEasySite(domain, this.main.nginx.upstream, this.getIssuedCerts())
+            easy: easySite.createServer(domain, this.getIssuedCerts()),
+            locations: [this.createLocation('/')]
         });
+    }
+
+    createLocation(address) {
+        return { address, config: '', easy: easySite.createLocation(this.main.nginx.upstream) };
     }
 
     getIssuedCerts() {
         return this.main.nginx.cert.filter(e => e.modified);
     }
 
-    switchToEasy(site) {
-        if (!confirm("Switch to easy mode?\n\nAll directives and locations written in '" + site.siteName + "' will be LOST, and you need to fill in the form again.\n(Before saving, you can get them back by reloading the page.)"))
-            return;
-
-        site.easy = createEasySite(site.serverName, this.main.nginx.upstream, this.getIssuedCerts());
+    // easy / advanced mode: the server part and each location have their own mode
+    confirmEasy(name) {
+        return confirm(`Switch to easy mode?\n\nEverything written in ${name} will be LOST, and you need to fill in the form again.\n(Before saving, you can get it back by reloading the page.)`);
     }
 
-    switchToAdvanced(site) {
-        if (!confirm('Switch to advanced mode?\n\nThe generated config is kept, and you can edit it directly.\nGoing back to easy mode later will discard your edits.'))
-            return;
+    switchServerToEasy(site) {
+        if (this.confirmEasy(`the server directives of '${site.siteName}'`))
+            site.easy = easySite.createServer(site.serverName, this.getIssuedCerts());
+    }
 
-        const generated = generateEasySite(site);
-        site.siteConfig = generated.siteConfig + defaultServerProtection;
-        site.locations = generated.locations;
+    switchServerToAdvanced(site) {
+        site.siteConfig = easySite.generateServer(site.easy) + defaultServerProtection;
         delete site.easy;
+    }
+
+    switchLocationToEasy(location) {
+        if (this.confirmEasy(`location '${location.address}'`))
+            location.easy = easySite.createLocation(this.main.nginx.upstream);
+    }
+
+    switchLocationToAdvanced(location) {
+        location.config = easySite.generateLocation(location.easy) + locationExamples;
+        delete location.easy;
     }
 
     onChangeEasyHttps(site) {
         if (site.easy.https && !site.easy.certDomain)
-            site.easy.certDomain = findCertDomain(site.serverName, this.getIssuedCerts());
+            site.easy.certDomain = easySite.findCertDomain(site.serverName, this.getIssuedCerts());
     }
 
     isRedirect(action) {
-        return isRedirect(action);
+        return easySite.isRedirect(action);
     }
 
-    addRoute(site) {
-        site.easy.routes.push(createRoute('/api', this.main.nginx.upstream));
+    getServerText(site) {
+        return easySite.generateServer(site.easy);
     }
 
-    deleteRoute(site, route) {
-        site.easy.routes = site.easy.routes.filter(e => e != route);
+    getLocationText(location) {
+        return easySite.generateLocation(location.easy);
     }
 
-    getEasyErrors(site) {
-        return validateEasySite(site, this.main.nginx.upstream, this.getIssuedCerts());
+    getServerErrors(site) {
+        return easySite.validateServer(site, this.getIssuedCerts());
     }
 
-    getEasyText(site) {
-        const { siteConfig, locations } = generateEasySite(site);
-        return siteConfig + locations.map(e => `\nlocation ${e.address} {\n${e.config.replace(/^(?=.)/gm, '    ')}}\n`).join('');
+    getLocationErrors(location) {
+        return easySite.validateLocation(location.easy, this.main.nginx.upstream);
     }
 
     // returns false if a form has an error
     generateEasySites() {
-        const sites = this.main.nginx.site.filter(e => e.easy);
-        const errors = sites.flatMap(site => this.getEasyErrors(site).map(e => `[${site.siteName}] ${e}`));
-        if (errors.length > 0) {
-            alert('Domain/URL Handlers\n\n' + errors.join('\n'));
-            return false;
-        }
+        const errors = [];
 
-        sites.forEach(site => Object.assign(site, generateEasySite(site)));
-        return true;
+        this.main.nginx.site.forEach(site => {
+            if (site.easy) {
+                errors.push(...this.getServerErrors(site).map(e => `[${site.siteName}] ${e}`));
+                site.siteConfig = easySite.generateServer(site.easy);
+            }
+
+            site.locations.filter(e => e.easy).forEach(location => {
+                errors.push(...this.getLocationErrors(location).map(e => `[${site.siteName} ${location.address}] ${e}`));
+                location.config = easySite.generateLocation(location.easy);
+            });
+        });
+
+        if (errors.length > 0) alert('Domain/URL Handlers\n\n' + errors.join('\n'));
+        return errors.length == 0;
     }
 
     renameSite(site) {
@@ -552,7 +552,7 @@ class FrontendApp {
             return;
         }
 
-        site.locations.push({ address: locationDirective, config: defaultServerLocation });
+        site.locations.push(this.createLocation(locationDirective));
     }
 
     deleteLocation(site, node) {
@@ -1089,6 +1089,7 @@ class FrontendApp {
 
                 this.loadConfig().then((config) => {
                     config.blockedIps ??= []; // config saved by an older version
+                    config.site.forEach(easySite.upgradeSite);
                     this.main.nginx = config;
                     this.updateStatus();
                     setInterval(() => this.updateStatus(), 5000);
