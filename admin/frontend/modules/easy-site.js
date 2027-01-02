@@ -5,6 +5,8 @@
 // action: HTTP status
 const redirects = { redirect: 301, redirect_temp: 302 };
 
+const defaultRoot = '/usr/share/nginx/html';
+
 export function isRedirect(action) {
     return action in redirects;
 }
@@ -46,13 +48,20 @@ export function generateServer(easy) {
 
 // location -----------------------------------------------------------
 export function createLocation(upstreams) {
-    return { action: 'proxy', upstream: upstreams[0]?.upstreamName || '', url: '', websocket: true, anubis: false, timeout: 900, extra: '' };
+    return { action: 'proxy', upstream: upstreams[0]?.upstreamName || '', url: '', root: defaultRoot, websocket: true, anubis: false, timeout: 900, extra: '' };
 }
 
 // returns error messages
-export function validateLocation({ action, upstream, url, timeout }, upstreams) {
+export function validateLocation({ action, upstream, url, root, timeout }, upstreams) {
     if (isRedirect(action)) {
         return /^(https?:\/\/[^\s;{}"']+|\/[^\s;{}"']*)$/.test(url) ? [] : ["redirect address must start with http://, https:// or '/'."];
+    }
+
+    if (action == 'static') {
+        if (!/^(\/[\w.-]+)+\/?$/.test(root) || /\/\.{1,2}(\/|$)/.test(root)) return ["folder must be a full path like '/usr/share/nginx/html'."];
+        // these hold the private keys and the settings of this program
+        if (/^\/data(\/cert(\/.*)?)?\/?$/.test(root)) return ['this folder holds private keys. use another folder.'];
+        return [];
     }
 
     const errors = [];
@@ -61,11 +70,13 @@ export function validateLocation({ action, upstream, url, timeout }, upstreams) 
     return errors;
 }
 
-export function generateLocation({ action, upstream, url, websocket, anubis, timeout, extra }) {
+export function generateLocation({ action, upstream, url, root, websocket, anubis, timeout, extra }) {
     if (isRedirect(action)) return finish([`return ${redirects[action]} ${url};`], extra);
 
     // both are defined in container_files/anubis.conf
     const protection = anubis ? ['# Anubis', 'auth_request            /.anubis;', 'error_page              401 = @anubis;', ''] : [];
+
+    if (action == 'static') return finish([...protection, '# serve static file', `root ${root};`], extra);
 
     const lines = [
         ...protection,
@@ -106,10 +117,13 @@ function finish(lines, extra) {
 
 // 1.10.0 and 1.10.1 kept the locations in site.easy.routes
 export function upgradeSite(site) {
+    // locations saved before 1.10.5 have no folder
+    site.locations.forEach(({ easy }) => { if (easy) easy.root ??= defaultRoot; });
+
     if (!site.easy?.routes) return;
 
     const { routes, websocket, timeout, ...server } = site.easy;
     site.easy = server;
     site.locations = routes.map(({ path, action, upstream, url }) =>
-        ({ address: path, config: '', easy: { action, upstream, url, websocket, timeout, extra: '' } }));
+        ({ address: path, config: '', easy: { action, upstream, url, root: defaultRoot, websocket, timeout, extra: '' } }));
 }
