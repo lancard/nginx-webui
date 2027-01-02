@@ -72,6 +72,15 @@ class NginxHandler {
         return regex.test(configText);
     }
 
+    // 'anubis' or 'anubis_without_ipcheck' (see anubis.conf) if a location uses it.
+    // null if the user already handles the path of the challenge page
+    findAnubisName(site) {
+        if (JSON.stringify(site).includes('within.website')) return null;
+
+        const text = [site.siteConfig, ...site.locations.map(e => e.config)].join('\n');
+        return /^\s*auth_request\s+\/\.(anubis(?:_without_ipcheck)?)\s*;/m.exec(text)?.[1] ?? null;
+    }
+
     configToNginxConfig(config) {
         let nginxConfig = config.common + "\n";
 
@@ -123,6 +132,12 @@ class NginxHandler {
 
             if (!isFoundAcmeChallenge && this.hasListen80(e.siteConfig)) {
                 nginxConfig += `  location /.well-known/acme-challenge { \n root /usr/share/nginx/html; \n }\n`;
+            }
+
+            // the challenge page loads its files from this path, even if only '/api' is protected
+            const anubisName = this.findAnubisName(e);
+            if (anubisName) {
+                nginxConfig += `  location /.within.website/ { \n error_page 401 = @${anubisName}; \n return 401; \n }\n`;
             }
 
             nginxConfig += `  include /etc/nginx/anubis.conf;\n`;

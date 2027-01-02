@@ -46,7 +46,7 @@ export function generateServer(easy) {
 
 // location -----------------------------------------------------------
 export function createLocation(upstreams) {
-    return { action: 'proxy', upstream: upstreams[0]?.upstreamName || '', url: '', websocket: true, timeout: 900, extra: '' };
+    return { action: 'proxy', upstream: upstreams[0]?.upstreamName || '', url: '', websocket: true, anubis: false, timeout: 900, extra: '' };
 }
 
 // returns error messages
@@ -61,10 +61,14 @@ export function validateLocation({ action, upstream, url, timeout }, upstreams) 
     return errors;
 }
 
-export function generateLocation({ action, upstream, url, websocket, timeout, extra }) {
+export function generateLocation({ action, upstream, url, websocket, anubis, timeout, extra }) {
     if (isRedirect(action)) return finish([`return ${redirects[action]} ${url};`], extra);
 
+    // both are defined in container_files/anubis.conf
+    const protection = anubis ? ['# Anubis', 'auth_request            /.anubis;', 'error_page              401 = @anubis;', ''] : [];
+
     const lines = [
+        ...protection,
         `set $backend            http://${upstream};`,
         'proxy_pass              $backend;',
         '',

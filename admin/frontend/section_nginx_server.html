@@ -216,11 +216,20 @@
                                                             <input type="checkbox" class="toggle toggle-sm" x-model="item.easy.websocket">
                                                             WebSocket
                                                         </label>
+                                                        <label class="flex items-center gap-2 cursor-pointer">
+                                                            <input type="checkbox" class="toggle toggle-sm" x-model="item.easy.anubis">
+                                                            Bot protection (Anubis)
+                                                        </label>
                                                         <label class="input input-sm w-48">
                                                             <span class="label">TIMEOUT (sec)</span>
                                                             <input type="text" inputmode="numeric" x-model="item.easy.timeout">
                                                         </label>
                                                     </div>
+                                                    <p class="text-xs text-base-content/60"
+                                                        x-show="item.easy.action == 'proxy' && item.easy.anubis">
+                                                        Visitors must pass a browser check (JavaScript) first. Do not use it for
+                                                        APIs, webhooks or mobile apps, because they cannot pass.
+                                                    </p>
                                                     <details>
                                                         <summary class="cursor-pointer">Additional nginx directives (optional)</summary>
                                                         <textarea class="textarea w-full mt-2" rows="4" aria-label="Additional nginx directives"
