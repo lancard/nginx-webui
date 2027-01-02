@@ -106,8 +106,10 @@ class FrontendApp {
         this.uiComponent = {};
 
         // for login page
+        const savedUser = localStorage.getItem('savedUser') || '';
         this.uiComponent.login = {
-            user: 'administrator',
+            user: savedUser,
+            saveUser: !!savedUser,
             password: '',
             code: '',
             needCode: false,
@@ -200,6 +202,10 @@ class FrontendApp {
             .then(res => res.json())
             .then(ret => {
                 if (ret.success) {
+                    const { user, saveUser } = this.uiComponent.login;
+                    if (saveUser) localStorage.setItem('savedUser', user);
+                    else localStorage.removeItem('savedUser');
+
                     location.href = './index.html';
                     return;
                 }
@@ -970,6 +976,8 @@ class FrontendApp {
 
     // login.html
     initLoginPage() {
+        (this.uiComponent.login.user ? login_password : login_user).focus();
+
         fetch('/api/checkLogin', { method: 'POST' })
             .then(res => res.text())
             .then(ret => {

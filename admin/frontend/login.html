@@ -29,7 +29,9 @@
                                 <circle cx="12" cy="10" r="4" />
                                 <circle cx="12" cy="12" r="10" />
                             </svg>
-                            <input type="text" class="grow pb-1" x-model="uiComponent.login.user" />
+                            <input type="text" id="login_user" class="grow pb-1" placeholder="Username"
+                                autocomplete="username" x-model="uiComponent.login.user"
+                                @keyup.enter="login_password.focus()" />
                         </label>
                         <label class="input input-bordered flex items-center gap-2 mb-2 w-full">
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
@@ -39,7 +41,8 @@
                                 <rect x="3" y="10" width="18" height="12" rx="2" />
                                 <path d="M7 10V7a5 5 0 0 1 10 0v3" />
                             </svg>
-                            <input :type="uiComponent.login.showPassword ? 'text' : 'password'" class="grow" autofocus
+                            <input :type="uiComponent.login.showPassword ? 'text' : 'password'" id="login_password" class="grow"
+                                placeholder="Password" autocomplete="current-password"
                                 x-model="uiComponent.login.password" @keyup.enter="login()" />
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
                                 fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -74,6 +77,10 @@
                                 x-model="uiComponent.login.code" @keyup.enter="login()" />
                         </label>
                     </div>
+                    <label class="flex items-center gap-2 mb-2 text-sm cursor-pointer">
+                        <input type="checkbox" class="checkbox checkbox-sm" x-model="uiComponent.login.saveUser" />
+                        Remember username
+                    </label>
                     <div class="card-actions justify-end">
                         <button type="button" class="btn btn-primary w-full" @click="login()">Login</button>
                     </div>
