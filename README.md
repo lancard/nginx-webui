@@ -35,6 +35,7 @@
 - **Dark Mode & Themes**: Modern UI with theme switching support.
 - **Backend Health Check**: Ping and verify backend server availability.
 - Nginx access / error log display.
+- **Users & 2FA**: multiple login accounts (all with full permission) and optional two-factor authentication (TOTP) with an authenticator app.
 - **IP Blocking**: block IPs or CIDR ranges in all sites from one page.
 - **Notifications**: certificate renewal results, certificates about to expire, upstream API calls and log rotation failures.
 
@@ -170,6 +171,21 @@ curl -fsk -H "$auth" "$api/disable"
 cd /admin
 npm run password
 ```
+
+This resets only the 'administrator' user. Other users can be reset in the 'Users / 2FA' menu.
+
+## Two-factor authentication (2FA)
+
+Each user can turn it on in the 'Users / 2FA' menu. If you lose your phone, another user can turn it off there. To turn it off for 'administrator' without logging in:
+
+```
+cd /admin
+npm run disable2fa
+```
+
+- The server time must be correct, because codes are based on time (up to 30 seconds of difference is allowed).
+- 2FA secrets are stored in `/data/password.json`. Keep this file and its backups private.
+- The upstream API for CI/CD uses its own key and is not affected.
 
 ## Migration Guide
 

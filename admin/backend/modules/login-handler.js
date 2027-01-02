@@ -2,11 +2,14 @@ import fs from 'fs';
 import dayjs from 'dayjs';
 import logger from './logger.js';
 import cryptoHandler from './crypto-handler.js';
+import totpHandler from './totp-handler.js';
 import * as writeFileAtomic from 'write-file-atomic';
 
+const usernameRegex = /^[A-Za-z0-9_.@-]{1,64}$/;
+
+// methods returning text return an error message, or '' on success
 class LoginHandler {
     constructor(options = {}) {
-        this.usernameBlacklist = ['__proto__', 'constructor', 'prototype'];
         this.passwordFile = options.passwordFile ?? '/data/password.json';
         this.maxTryCount = options.maxTryCount ?? 20;
     }
@@ -20,80 +23,147 @@ class LoginHandler {
         }
     }
 
-    savePassword(configPassowrd) {
-        writeFileAtomic.sync(this.passwordFile, JSON.stringify(configPassowrd, null, '\t'));
+    savePassword(userList) {
+        writeFileAtomic.sync(this.passwordFile, JSON.stringify(userList, null, '\t'));
     }
 
-    tryCheckPassword(user, password) {
-        if (this.usernameBlacklist.includes(user)) {
-            return 'refusing to set dangerous property';
-        }
+    // own properties only, so that names like '__proto__' or 'toString' are never a user
+    findUser(userList, user) {
+        return Object.hasOwn(userList, user) ? userList[user] : null;
+    }
 
+    setPassword(userInfo, password) {
+        userInfo.password = cryptoHandler.hashPassword(password);
+        userInfo.tryCount = 0;
+        userInfo.tokenValidAfter = Math.floor(Date.now() / 1000); // log out existing sessions
+    }
+
+    // returns { errorMessage, needCode }
+    login(user, password, code) {
         const userList = this.loadPassword();
-        let userInfo = userList[user];
+        const userInfo = this.findUser(userList, user);
 
         if (!userInfo) {
-            return 'username or password invalid';
+            return { errorMessage: 'username or password invalid' };
         }
 
         if (userInfo.tryCount >= this.maxTryCount) {
-            return 'account locked. (too many attempt / please read github document)';
+            return { errorMessage: 'account locked. (too many attempt / please read github document)' };
         }
 
-        if (!cryptoHandler.comparePassword(password, userInfo.password)) {
-            if (!userInfo.tryCount)
-                userInfo.tryCount = 0;
-
-            userInfo.tryCount++;
+        // a wrong code counts like a wrong password, and only a complete login resets the count
+        const fail = errorMessage => {
+            userInfo.tryCount = (userInfo.tryCount || 0) + 1;
             this.savePassword(userList);
+            return { errorMessage };
+        };
 
-            return 'username or password invalid';
+        if (!cryptoHandler.comparePassword(String(password ?? ''), userInfo.password)) {
+            return fail('username or password invalid');
+        }
+
+        if (userInfo.totp) {
+            if (!code) return { errorMessage: '', needCode: true };
+
+            const step = totpHandler.verify(userInfo.totp.secret, code, userInfo.totp.lastStep);
+            if (step === null) return { ...fail('invalid code. (a code can be used only once)'), needCode: true };
+
+            userInfo.totp.lastStep = step;
         }
 
         userInfo.tryCount = 0;
         userInfo.lastLogin = dayjs().toISOString();
-
         this.savePassword(userList);
 
+        return { errorMessage: '' };
+    }
+
+    // false if the user was deleted or the password was changed after the token was issued
+    isTokenValid({ user, iat }) {
+        const userInfo = this.findUser(this.loadPassword(), user);
+        return !!userInfo && iat >= (userInfo.tokenValidAfter || 0);
+    }
+
+    getUsers() {
+        return Object.entries(this.loadPassword()).map(([user, info]) => ({
+            user,
+            totpEnabled: !!info.totp,
+            locked: info.tryCount >= this.maxTryCount,
+            lastLogin: info.lastLogin
+        }));
+    }
+
+    addUser(user, password) {
+        if (!usernameRegex.test(user) || user in {}) {
+            return 'invalid username. (allowed: A-Z a-z 0-9 _ . @ -, max 64 characters)';
+        }
+        if (!password) return 'no password.';
+
+        const userList = this.loadPassword();
+        if (this.findUser(userList, user)) return 'user already exists.';
+
+        userList[user] = {};
+        this.setPassword(userList[user], password);
+        this.savePassword(userList);
+        return '';
+    }
+
+    deleteUser(user) {
+        const userList = this.loadPassword();
+        if (!this.findUser(userList, user)) return 'no such user.';
+
+        delete userList[user];
+        this.savePassword(userList);
         return '';
     }
 
     changePassword(user, password) {
-        if (this.usernameBlacklist.includes(user)) {
-            logger.error('refusing to set dangerous property');
-            return;
-        }
-
         const userList = this.loadPassword();
-        if (!userList[user] || !password) {
-            return 'no user or no password.';
-        }
-        let userInfo = userList[user];
-        userInfo.password = cryptoHandler.hashPassword(password);
-        userInfo.tryCount = 0;
-        this.savePassword(userList);
+        const userInfo = this.findUser(userList, user);
+        if (!userInfo || !password) return 'no user or no password.';
 
-        logger.info(`changed user password: ${user}`);
+        this.setPassword(userInfo, password);
+        this.savePassword(userList);
+        return '';
     }
 
-    resetPassword(user) {
-        if (this.usernameBlacklist.includes(user)) {
-            logger.error('refusing to set dangerous property');
-            return;
-        }
-
+    // the code proves that the authenticator app is registered correctly
+    enableTotp(user, secret, code) {
         const userList = this.loadPassword();
-        if (!userList[user]) {
-            userList[user] = {};
-        }
-        let userInfo = userList[user];
-        let password = cryptoHandler.generateRandomHex(16);
-        logger.info(`initial password: ${password}`);
+        const userInfo = this.findUser(userList, user);
+        if (!userInfo) return 'no such user.';
+        if (userInfo.totp) return 'two-factor authentication is already enabled.';
+        if (!totpHandler.isValidSecret(secret)) return 'invalid secret.';
 
-        userInfo.password = cryptoHandler.hashPassword(password);
-        userInfo.tryCount = 0;
-        userInfo.lastLogin = dayjs().toISOString();
+        const step = totpHandler.verify(secret, code);
+        if (step === null) return 'invalid code. check the time of the server and your phone.';
+
+        userInfo.totp = { secret, lastStep: step };
         this.savePassword(userList);
+        return '';
+    }
+
+    // also for 'npm run disable2fa'
+    disableTotp(user) {
+        const userList = this.loadPassword();
+        const userInfo = this.findUser(userList, user);
+        if (!userInfo) return 'no such user.';
+
+        delete userInfo.totp;
+        this.savePassword(userList);
+        return '';
+    }
+
+    // for 'npm run password'
+    resetPassword(user) {
+        const userList = this.loadPassword();
+        const password = cryptoHandler.generateRandomHex(16);
+
+        userList[user] = this.findUser(userList, user) ?? {};
+        this.setPassword(userList[user], password);
+        this.savePassword(userList);
+
+        logger.info(`initial password: ${password}`);
         logger.info(`change password and reset count: ${user}`);
     }
 }

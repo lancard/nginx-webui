@@ -5,10 +5,11 @@
     "frontend"
   ],
   "name": "nginx-webui",
-  "version": "1.8.7",
+  "version": "1.9.0",
   "description": "nginx webui",
   "scripts": {
     "password": "cd backend && node --input-type=module -e \"import lh from './modules/login-handler.js'; lh.resetPassword('administrator');\"",
+    "disable2fa": "cd backend && node --input-type=module -e \"import lh from './modules/login-handler.js'; console.log(lh.disableTotp('administrator') || 'disabled two-factor authentication: administrator');\"",
     "start": "cd backend && NODE_ENV=production node server.js",
     "build": "cd frontend && npx postcss index.css -o dist/index.css && npx esbuild index.js --bundle --format=esm --target=esnext --outdir=dist --minify --sourcemap",
     "cleanBuild": "rm -rf frontend/node_modules",

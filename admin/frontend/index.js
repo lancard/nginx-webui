@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import Alpine, { version } from 'alpinejs';
 import sort from '@alpinejs/sort'
 import { themeChange } from 'theme-change'
+import { renderSVG } from 'uqr';
 import { ChartHandler } from './modules/chart-handler.js';
 
 const chartInstanceMap = {};
@@ -108,6 +109,8 @@ class FrontendApp {
         this.uiComponent.login = {
             user: 'administrator',
             password: '',
+            code: '',
+            needCode: false,
             showPassword: false
         }
 
@@ -133,6 +136,10 @@ class FrontendApp {
                 password: '',
                 passwordConfirm: ''
             },
+            me: '',
+            users: [],
+            userForm: { isNew: false, user: '', password: '', passwordConfirm: '' },
+            totpForm: { secret: '', qr: '', code: '' },
             showNginxButtonGroup: false,
             connectionSummary: emptyConnectionSummary(),
             notifications: [],
@@ -181,7 +188,7 @@ class FrontendApp {
         fetch('/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ user: this.uiComponent.login.user, password: this.uiComponent.login.password })
+            body: new URLSearchParams({ user: this.uiComponent.login.user, password: this.uiComponent.login.password, code: this.uiComponent.login.code })
         })
             .then(res => res.json())
             .then(ret => {
@@ -190,7 +197,10 @@ class FrontendApp {
                     return;
                 }
 
-                alert(ret.errorMessage);
+                this.uiComponent.login.code = '';
+                this.uiComponent.login.needCode = !!ret.needCode;
+                if (ret.needCode) setTimeout(() => login_code.focus(), 50); // after x-show made it visible
+                if (ret.errorMessage) alert(ret.errorMessage);
             })
             .catch(this.showError);
     }
@@ -212,15 +222,84 @@ class FrontendApp {
         fetch('/api/changePassword', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ user: 'administrator', password: this.uiComponent.main.changePassword.password })
+            body: new URLSearchParams({ password: this.uiComponent.main.changePassword.password })
         })
-            .then(res => res.json())
+            .then(this.parseJson)
             .then(ret => {
                 this.uiComponent.main.changePassword.password = '';
                 this.uiComponent.main.changePassword.passwordConfirm = '';
-                alert('changed.');
+                alert(ret.errorMessage || 'changed.');
+            })
+            .catch(this.showError);
+    }
+
+    // users
+    loadUsers() {
+        return fetch('/api/getUsers')
+            .then(this.parseJson)
+            .then(ret => {
+                this.uiComponent.main.me = ret.me;
+                this.uiComponent.main.users = ret.users;
             })
             .catch(err => console.error(err));
+    }
+
+    // resolves to true on success
+    postUserAction(name, params) {
+        return fetch('/api/' + name, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(params)
+        })
+            .then(this.parseJson)
+            .then(ret => {
+                if (!ret.success) alert(ret.errorMessage);
+                this.loadUsers();
+                return ret.success;
+            })
+            .catch(this.showError);
+    }
+
+    // user: empty to add a new user, otherwise reset the password
+    openUserForm(user = '') {
+        this.uiComponent.main.userForm = { isNew: !user, user, password: '', passwordConfirm: '' };
+        user_modal.showModal();
+    }
+
+    saveUserForm() {
+        const { isNew, user, password, passwordConfirm } = this.uiComponent.main.userForm;
+        if (password != passwordConfirm) {
+            alert('password different.');
+            return;
+        }
+
+        this.postUserAction(isNew ? 'addUser' : 'changePassword', { user, password })
+            .then(success => { if (success) user_modal.close(); });
+    }
+
+    deleteUser(user) {
+        if (confirm(`delete user '${user}'?`)) this.postUserAction('deleteUser', { user });
+    }
+
+    openTotpForm() {
+        fetch('/api/createTotpSecret', { method: 'POST' })
+            .then(this.parseJson)
+            .then(ret => {
+                const qr = 'data:image/svg+xml,' + encodeURIComponent(renderSVG(ret.uri, { border: 3 }));
+                this.uiComponent.main.totpForm = { secret: ret.secret, qr, code: '' };
+                totp_modal.showModal();
+            })
+            .catch(this.showError);
+    }
+
+    enableTotp() {
+        const { secret, code } = this.uiComponent.main.totpForm;
+        this.postUserAction('enableTotp', { secret, code })
+            .then(success => { if (success) totp_modal.close(); });
+    }
+
+    disableTotp(user) {
+        if (confirm(`disable two-factor authentication of '${user}'?`)) this.postUserAction('disableTotp', { user });
     }
 
     addCertRecordFromUI() {
@@ -956,6 +1035,7 @@ class FrontendApp {
         this.$nextTick(() => {
             this.loadSections().then(() => {
                 this.loadVersion();
+                this.loadUsers();
 
                 this.loadLogrotate();
                 this.loadAnubisConfig();

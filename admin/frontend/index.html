@@ -275,6 +275,20 @@
                                 <p>Anubis Config</p>
                             </a>
                         </li>
+                        <li>
+                            <a
+                                @click="uiComponent.main.selectedMenu='users'; uiComponent.main.showNginxButtonGroup=false; loadUsers();">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                    stroke-linejoin="round" class="size-4">
+                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                    <circle cx="9" cy="7" r="4" />
+                                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                </svg>
+                                <p>Users / 2FA</p>
+                            </a>
+                        </li>
                     </ul>
                 </details>
             </li>
@@ -380,7 +394,7 @@
                                 <circle cx="12" cy="8" r="5" />
                                 <path d="M20 21a8 8 0 0 0-16 0" />
                             </svg>
-                            <p>administrator</p>
+                            <p x-text="uiComponent.main.me"></p>
                         </summary>
                         <ul class="menu dropdown-content">
                             <li>
@@ -452,6 +466,8 @@
 
             <div data-section-name="logrotate" x-show="uiComponent.main.selectedMenu == 'logrotate'"></div>
             <div data-section-name="anubis_config" x-show="uiComponent.main.selectedMenu == 'anubis_config'"></div>
+
+            <div data-section-name="users" x-show="uiComponent.main.selectedMenu == 'users'"></div>
 
             <div data-section-name="document" x-show="uiComponent.main.selectedMenu == 'document'"></div>
         </div>

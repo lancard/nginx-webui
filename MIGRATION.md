@@ -31,3 +31,8 @@
   - client_body_timeout 15s;
   - limit_req_status 429;
   - limit_conn_status 429;
+
+## 1.8.X to 1.9.X
+- pull image and recreate.
+- you can add users and turn on 2FA in 'Users / 2FA' menu (optional).
+- changing a password now logs out the other sessions of that user.

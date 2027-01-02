@@ -15,6 +15,7 @@ import logger from './modules/logger.js';
 import certHandler from './modules/cert-handler.js';
 import cryptoHandler from './modules/crypto-handler.js';
 import loginHandler from './modules/login-handler.js';
+import totpHandler from './modules/totp-handler.js';
 import nginxHandler from './modules/nginx-handler.js';
 import logrotateHandler from './modules/logrotate-handler.js';
 import connectionHandler from './modules/connection-handler.js';
@@ -184,6 +185,7 @@ class Server {
 
             try {
                 const jwtInfo = jwt.verify(token, jwtSecret);
+                if (!loginHandler.isTokenValid(jwtInfo)) throw new Error('token revoked');
                 req.loginInfo = jwtInfo;
             }
             catch (e) {
@@ -196,31 +198,32 @@ class Server {
 
         app.get('/', (req, res) => res.redirect('/static/login.html'));
 
+        const setTokenCookie = (res, user) => {
+            res.cookie(cookieTokenName, jwt.sign({ user }, jwtSecret, { expiresIn: jwtExpiresIn }), {
+                httpOnly: true,
+                secure: !devMode,
+                sameSite: 'Strict'
+            });
+        };
+
         app.get('/api/getVersion', (req, res) => {
             res.send(version);
         });
 
         app.post('/api/login', (req, res) => {
-            const errorMessage = loginHandler.tryCheckPassword(req.body.user, req.body.password);
+            const { errorMessage, needCode } = loginHandler.login(req.body.user, req.body.password, req.body.code);
 
-            if (errorMessage != "") {
-                res.json({ success: false, errorMessage });
+            if (errorMessage || needCode) {
+                res.json({ success: false, errorMessage, needCode });
                 return;
             }
 
-            const token = jwt.sign({ user: req.body.user }, jwtSecret, { expiresIn: jwtExpiresIn });
-
-            res.cookie(cookieTokenName, token, {
-                httpOnly: true,
-                secure: !devMode,
-                sameSite: 'Strict'
-            });
-
+            setTokenCookie(res, req.body.user);
             res.json({ success: true });
         });
 
         app.post('/api/checkLogin', (req, res) => {
-            if (!req.loginInfo || req.loginInfo.user != 'administrator') {
+            if (!req.loginInfo) {
                 res.json({ success: false });
                 return;
             }
@@ -234,9 +237,50 @@ class Server {
             res.json({ success: true });
         });
 
+        // every user has the same permission, so anyone can manage the others
+        const sendUserResult = (req, res, action, user, errorMessage) => {
+            if (!errorMessage) logger.info(`${action}: ${user} (by ${req.loginInfo.user})`);
+            res.json({ success: !errorMessage, errorMessage });
+        };
+
+        app.get('/api/getUsers', (req, res) => {
+            res.json({ me: req.loginInfo.user, users: loginHandler.getUsers() });
+        });
+
+        app.post('/api/addUser', (req, res) => {
+            const { user, password } = req.body;
+            sendUserResult(req, res, 'added user', user, loginHandler.addUser(user, password));
+        });
+
+        app.post('/api/deleteUser', (req, res) => {
+            const { user } = req.body;
+            // also guarantees that at least one user remains
+            const errorMessage = user === req.loginInfo.user ? 'you cannot delete yourself.' : loginHandler.deleteUser(user);
+            sendUserResult(req, res, 'deleted user', user, errorMessage);
+        });
+
         app.post('/api/changePassword', (req, res) => {
-            loginHandler.changePassword(req.body.user, req.body.password);
-            res.json({ success: true });
+            const user = req.body.user || req.loginInfo.user;
+            const errorMessage = loginHandler.changePassword(user, req.body.password);
+
+            // changing the password logs out all sessions of the user: keep this one
+            if (!errorMessage && user === req.loginInfo.user) setTokenCookie(res, user);
+            sendUserResult(req, res, 'changed password', user, errorMessage);
+        });
+
+        app.post('/api/createTotpSecret', (req, res) => {
+            const secret = totpHandler.generateSecret();
+            res.json({ secret, uri: totpHandler.getUri(secret, `${req.loginInfo.user}@${req.hostname}`) });
+        });
+
+        app.post('/api/enableTotp', (req, res) => {
+            const { user } = req.loginInfo;
+            sendUserResult(req, res, 'enabled two-factor authentication', user, loginHandler.enableTotp(user, req.body.secret, req.body.code));
+        });
+
+        app.post('/api/disableTotp', (req, res) => {
+            const { user } = req.body;
+            sendUserResult(req, res, 'disabled two-factor authentication', user, loginHandler.disableTotp(user));
         });
 
         app.get('/api/getNginxStatus', (req, res, next) => {

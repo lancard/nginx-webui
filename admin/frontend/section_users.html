@@ -1,0 +1,103 @@
+<h1>
+    Users
+    <span class="desc-text">login accounts and two-factor authentication (2FA)</span>
+</h1>
+
+<div class="text-end my-2">
+    <button class="btn btn-xs btn-outline btn-success" @click="openUserForm()">
+        <p>Add User</p>
+    </button>
+</div>
+
+<table class="table table-xs not-prose border border-base-content/5">
+    <thead class="bg-base-200 text-base-content text-xs">
+        <tr>
+            <th>USER</th>
+            <th>2FA</th>
+            <th>LAST LOGIN</th>
+            <th class="text-end">ACTION</th>
+        </tr>
+    </thead>
+    <tbody>
+        <template x-for="item in uiComponent.main.users" :key="item.user">
+            <tr>
+                <td>
+                    <span class="wrap-anywhere" x-text="item.user"></span>
+                    <span class="badge badge-xs badge-info" x-show="item.user == uiComponent.main.me">me</span>
+                    <span class="badge badge-xs badge-error" x-show="item.locked">locked</span>
+                </td>
+                <td>
+                    <span class="badge badge-xs" :class="item.totpEnabled ? 'badge-success' : 'badge-ghost'"
+                        x-text="item.totpEnabled ? 'on' : 'off'"></span>
+                </td>
+                <td x-text="item.lastLogin ? formatTime(item.lastLogin) : '-'"></td>
+                <td class="text-end">
+                    <button class="btn btn-xs btn-soft btn-success" @click="openTotpForm()"
+                        x-show="item.user == uiComponent.main.me && !item.totpEnabled">
+                        <p>Enable 2FA</p>
+                    </button>
+                    <button class="btn btn-xs btn-soft btn-warning" @click="disableTotp(item.user)"
+                        x-show="item.totpEnabled">
+                        <p>Disable 2FA</p>
+                    </button>
+                    <button class="btn btn-xs btn-soft btn-default" @click="openUserForm(item.user)">
+                        <p>Reset Password</p>
+                    </button>
+                    <button class="btn btn-xs btn-soft btn-error" @click="deleteUser(item.user)"
+                        :disabled="item.user == uiComponent.main.me">
+                        <p>Delete</p>
+                    </button>
+                </td>
+            </tr>
+        </template>
+    </tbody>
+</table>
+
+<div class="alert alert-soft alert-info mt-4">
+    <ul class="text-base-content">
+        <li>Every user has the same (full) permission, including managing other users.</li>
+        <li>2FA can be enabled only by the user. If a phone is lost, another user can disable it here.</li>
+        <li>Resetting the password unlocks a locked user and logs out all sessions of that user.</li>
+    </ul>
+</div>
+
+<dialog id="user_modal" class="modal not-prose">
+    <div class="modal-box w-96">
+        <h3 class="font-bold text-lg" x-text="uiComponent.main.userForm.isNew ? 'Add User' : 'Reset Password'"></h3>
+
+        <form class="space-y-3 mt-4" @submit.prevent="saveUserForm()">
+            <input type="text" x-model="uiComponent.main.userForm.user" :readonly="!uiComponent.main.userForm.isNew"
+                placeholder="Username" autocomplete="off" maxlength="64" class="input input-bordered w-full" required />
+            <input type="password" x-model="uiComponent.main.userForm.password" placeholder="New Password"
+                autocomplete="new-password" class="input input-bordered w-full" required />
+            <input type="password" x-model="uiComponent.main.userForm.passwordConfirm" placeholder="Confirm Password"
+                autocomplete="new-password" class="input input-bordered w-full" required />
+
+            <div class="modal-action justify-end">
+                <button type="button" class="btn btn-outline" @click="user_modal.close()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<dialog id="totp_modal" class="modal not-prose">
+    <div class="modal-box w-96">
+        <h3 class="font-bold text-lg">Enable 2FA</h3>
+
+        <form class="space-y-3 mt-4" @submit.prevent="enableTotp()">
+            <p>1. Scan this QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, etc).</p>
+            <img class="mx-auto size-52" alt="QR code" :src="uiComponent.main.totpForm.qr">
+            <p>Or enter this key:</p>
+            <p class="font-mono select-all wrap-anywhere" x-text="uiComponent.main.totpForm.secret"></p>
+            <p>2. Enter the 6-digit code shown in the app.</p>
+            <input type="text" x-model="uiComponent.main.totpForm.code" inputmode="numeric" maxlength="7"
+                autocomplete="one-time-code" placeholder="123456" class="input input-bordered w-full" required />
+
+            <div class="modal-action justify-end">
+                <button type="button" class="btn btn-outline" @click="totp_modal.close()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Enable</button>
+            </div>
+        </form>
+    </div>
+</dialog>
